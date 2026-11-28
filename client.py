@@ -19,15 +19,15 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable, Coroutine
 from datetime import datetime
-from typing import Callable, Coroutine
 
 from astrbot.api import logger
 
 from .runner import _extract_text
 
-
 # ---------------- SSE 解析 ----------------
+
 
 def parse_sse_payload(event: str, data: str) -> tuple[str, str, str, dict] | None:
     """解析一条 SSE 事件为 (kind, session_id, text, meta)；非任务事件返回 None。
@@ -83,7 +83,8 @@ def parse_sse_payload(event: str, data: str) -> tuple[str, str, str, dict] | Non
                 inp = state.get("input") or {}
                 if isinstance(inp, dict):
                     arg_text = " ".join(
-                        f"{k}={v}" for k, v in inp.items()
+                        f"{k}={v}"
+                        for k, v in inp.items()
                         if k in ("command", "file_path", "path", "pattern", "query")
                     )
                 else:
@@ -101,11 +102,22 @@ def parse_sse_payload(event: str, data: str) -> tuple[str, str, str, dict] | Non
             return ("text", sid, text, {})
         return None
     if "tool" in full:
-        tool = payload.get("toolName") or payload.get("name") or payload.get("tool") or "工具"
-        args = payload.get("toolInput") or payload.get("input") or payload.get("args") or {}
+        tool = (
+            payload.get("toolName")
+            or payload.get("name")
+            or payload.get("tool")
+            or "工具"
+        )
+        args = (
+            payload.get("toolInput")
+            or payload.get("input")
+            or payload.get("args")
+            or {}
+        )
         if isinstance(args, dict):
             arg_text = " ".join(
-                f"{k}={v}" for k, v in args.items()
+                f"{k}={v}"
+                for k, v in args.items()
                 if k in ("command", "file_path", "path", "pattern", "query")
             )
         else:
@@ -133,7 +145,12 @@ def parse_sse_payload(event: str, data: str) -> tuple[str, str, str, dict] | Non
             old = payload.get("permission")
             if isinstance(old, dict):
                 detail = old.get("pattern", "") or old.get("description", "")
-        return ("permission", sid, f"请求权限: {detail}" if detail else "请求权限", meta)
+        return (
+            "permission",
+            sid,
+            f"请求权限: {detail}" if detail else "请求权限",
+            meta,
+        )
     if "finished" in full or "complete" in full:
         text = _extract_text(payload)
         return ("done", sid, text, {})
@@ -141,6 +158,7 @@ def parse_sse_payload(event: str, data: str) -> tuple[str, str, str, dict] | Non
 
 
 # ---------------- serve API 客户端 ----------------
+
 
 class ServeClient:
     """连接 opencode serve HTTP API 执行任务"""
@@ -151,11 +169,11 @@ class ServeClient:
         if username or password:
             raw = f"{username or 'opencode'}:{password}".encode()
             self.auth = {"Authorization": "Basic " + base64.b64encode(raw).decode()}
-        self._requests = None
+        self._client = None
         self._active_resp = None
 
     def close(self):
-        """关闭进行中的 SSE 长连接，配合插件卸载唤醒阻塞线程"""
+        """关闭进行中的 SSE 长连接与 HTTP 客户端，配合插件卸载唤醒阻塞线程"""
         resp = self._active_resp
         self._active_resp = None
         if resp is not None:
@@ -163,13 +181,21 @@ class ServeClient:
                 resp.close()
             except Exception:  # noqa: BLE001
                 pass
+        client = self._client
+        self._client = None
+        if client is not None:
+            try:
+                client.close()
+            except Exception:  # noqa: BLE001
+                pass
 
-    def _get_requests(self):
-        if self._requests is None:
-            import requests
+    def _get_client(self):
+        if self._client is None:
+            import httpx
 
-            self._requests = requests
-        return self._requests
+            # 本地 serve 直连，trust_env=False 禁用环境代理避免被 HTTP_PROXY 挂起
+            self._client = httpx.Client(trust_env=False)
+        return self._client
 
     def _headers(self) -> dict:
         h = {"Content-Type": "application/json"}
@@ -177,20 +203,11 @@ class ServeClient:
             h.update(self.auth)
         return h
 
-    @staticmethod
-    def _no_proxy() -> dict:
-        """本地 serve 直连，禁用代理避免被 HTTP_PROXY 挂起"""
-        return {"http": None, "https": None}
-
     def _get(self, url: str, timeout: int = 15, **kw):
-        return self._get_requests().get(
-            url, timeout=timeout, proxies=self._no_proxy(), **kw
-        )
+        return self._get_client().get(url, timeout=timeout, **kw)
 
     def _post(self, url: str, timeout: int = 15, **kw):
-        return self._get_requests().post(
-            url, timeout=timeout, proxies=self._no_proxy(), **kw
-        )
+        return self._get_client().post(url, timeout=timeout, **kw)
 
     def probe(self) -> bool:
         """探测 serve 是否可用"""
@@ -207,12 +224,18 @@ class ServeClient:
         try:
             body = {"title": title[:100]} if title else {}
             r = self._post(
-                f"{self.base_url}/session", json=body, timeout=15, headers=self._headers()
+                f"{self.base_url}/session",
+                json=body,
+                timeout=15,
+                headers=self._headers(),
             )
             if r.status_code == 400 and title:
                 # 部分版本不接受 title，回退空 body
                 r = self._post(
-                    f"{self.base_url}/session", json={}, timeout=15, headers=self._headers()
+                    f"{self.base_url}/session",
+                    json={},
+                    timeout=15,
+                    headers=self._headers(),
                 )
             if r.status_code not in (200, 201):
                 # 部分版本创建成功后返回 2xx 其他码（如 204）
@@ -221,7 +244,9 @@ class ServeClient:
                     return None
             data = r.json()
             sid = (
-                data.get("id") or data.get("sessionID") or data.get("session_id")
+                data.get("id")
+                or data.get("sessionID")
+                or data.get("session_id")
                 or data.get("sessionId")
             )
             return str(sid) if sid else None
@@ -311,11 +336,10 @@ class ServeClient:
     def abort(self, session_id: str) -> bool:
         """中止会话"""
         try:
-            r = self._get_requests().post(
+            r = self._post(
                 f"{self.base_url}/session/{session_id}/abort",
                 timeout=10,
                 headers=self._headers(),
-                proxies=self._no_proxy(),
             )
             return 200 <= r.status_code < 300
         except Exception as e:  # noqa: BLE001
@@ -346,7 +370,9 @@ class ServeClient:
             logger.warning(f"权限审批异常: {e}")
             return False
 
-    async def listen_loop(self, on_event: Callable[[str, str, str], Coroutine], loop=None):
+    async def listen_loop(
+        self, on_event: Callable[[str, str, str], Coroutine], loop=None
+    ):
         """SSE 事件监听循环（断线自动重连，失败指数退避避免刷屏）。
 
         退避 5 → 10 → 20 → … → 300 秒封顶；连续失败时仅首次与每 10 次
@@ -378,46 +404,49 @@ class ServeClient:
             await asyncio.sleep(backoff)
 
     def _listen_once(self, on_event, loop):
-        r = self._get_requests().get(
-            f"{self.base_url}/global/event",
-            stream=True,
-            timeout=(10, 90),
-            headers=self._headers(),
-            proxies=self._no_proxy(),
-        )
-        self._active_resp = r
-        event = ""
-        data_lines = []
-        try:
-            for raw in r.iter_lines(decode_unicode=True):
-                if raw is None:
-                    continue
-                if raw.startswith("event:"):
-                    event = raw[len("event:"):].strip()
-                elif raw.startswith("data:"):
-                    data_lines.append(raw[len("data:"):].strip())
-                elif raw == "":
-                    if event and data_lines:
-                        ev = parse_sse_payload(event, "\n".join(data_lines))
-                        if ev:
-                            kind, sid, text, meta = ev
-                            if loop is not None:
-                                asyncio.run_coroutine_threadsafe(
-                                    on_event(kind, sid, text, meta), loop
-                                )
-                            else:
-                                asyncio.run(on_event(kind, sid, text, meta))
-                    event = ""
-                    data_lines = []
-        finally:
-            self._active_resp = None
+        import httpx
+
+        with (
+            httpx.Client(
+                trust_env=False,
+                timeout=httpx.Timeout(90.0, connect=10.0),
+            ) as client,
+            client.stream(
+                "GET",
+                f"{self.base_url}/global/event",
+                headers=self._headers(),
+            ) as r,
+        ):
+            self._active_resp = r
+            event = ""
+            data_lines = []
             try:
-                r.close()
-            except Exception:  # noqa: BLE001
-                pass
+                for raw in r.iter_lines():
+                    if raw is None:
+                        continue
+                    if raw.startswith("event:"):
+                        event = raw[len("event:") :].strip()
+                    elif raw.startswith("data:"):
+                        data_lines.append(raw[len("data:") :].strip())
+                    elif raw == "":
+                        if event and data_lines:
+                            ev = parse_sse_payload(event, "\n".join(data_lines))
+                            if ev:
+                                kind, sid, text, meta = ev
+                                if loop is not None:
+                                    asyncio.run_coroutine_threadsafe(
+                                        on_event(kind, sid, text, meta), loop
+                                    )
+                                else:
+                                    asyncio.run(on_event(kind, sid, text, meta))
+                        event = ""
+                        data_lines = []
+            finally:
+                self._active_resp = None
 
 
 # ---------------- serve 进程托管 ----------------
+
 
 class ServeManager:
     """托管 opencode serve 后台进程，PID 记录在 data/serve.json"""
@@ -457,7 +486,9 @@ class ServeManager:
             if sys.platform == "win32":
                 r = subprocess.run(
                     ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
                 )
                 return str(pid) in r.stdout
             os.kill(pid, 0)
@@ -465,7 +496,9 @@ class ServeManager:
         except (OSError, subprocess.SubprocessError):
             return False
 
-    def spawn(self, port: int, host: str = "127.0.0.1", cmd_override: list[str] | None = None) -> tuple[int, str]:
+    def spawn(
+        self, port: int, host: str = "127.0.0.1", cmd_override: list[str] | None = None
+    ) -> tuple[int, str]:
         """启动 serve 后台进程，返回 (pid, 日志路径)；失败返回 (0, 原因)"""
         self.load()
         if self._pid_running(int(self._info.get("pid", 0) or 0)):
@@ -481,8 +514,11 @@ class ServeManager:
                 )
                 p = subprocess.Popen(
                     cmd,
-                    stdout=logf, stderr=subprocess.STDOUT,
-                    creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+                    stdout=logf,
+                    stderr=subprocess.STDOUT,
+                    creationflags=subprocess.CREATE_NO_WINDOW
+                    if sys.platform == "win32"
+                    else 0,
                 )
         except OSError as e:
             return 0, f"启动失败: {e}"
@@ -508,10 +544,14 @@ class ServeManager:
             return "serve 进程已退出"
         try:
             if sys.platform == "win32":
-                subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
-                               capture_output=True, timeout=15)
+                subprocess.run(
+                    ["taskkill", "/PID", str(pid), "/T", "/F"],
+                    capture_output=True,
+                    timeout=15,
+                )
             else:
                 import signal
+
                 os.kill(pid, signal.SIGTERM)
                 for _ in range(15):
                     try:

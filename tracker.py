@@ -15,9 +15,9 @@ import asyncio
 import json
 import os
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from typing import Callable
 
 from astrbot.api import logger
 
@@ -46,7 +46,9 @@ class Task:
     session_id: str = ""  # serve 模式的 opencode 会话 ID
     pid: int = 0  # run 模式的进程 PID
     retry_count: int = 0  # 已自动重试次数
-    callback_target: str = ""  # 结果回调推送目标（解析后的 UMO 列表，逗号分隔；空则不推送）
+    callback_target: str = (
+        ""  # 结果回调推送目标（解析后的 UMO 列表，逗号分隔；空则不推送）
+    )
     items: list = field(default_factory=list)  # 进度节点记录
 
     def to_dict(self) -> dict:
@@ -120,6 +122,7 @@ def format_task_list(tasks: list[Task], limit: int = 10) -> str:
 
 # ---------------- 存储 ----------------
 
+
 class TaskStore:
     """任务持久化存储
 
@@ -173,7 +176,9 @@ class TaskStore:
         self._ensure_dir()
         try:
             with open(self.data_file, "w", encoding="utf-8") as fh:
-                json.dump([t.to_dict() for t in self._tasks], fh, ensure_ascii=False, indent=2)
+                json.dump(
+                    [t.to_dict() for t in self._tasks], fh, ensure_ascii=False, indent=2
+                )
         except OSError as e:
             logger.warning(f"保存任务历史失败: {e}")
 
@@ -214,7 +219,7 @@ class TaskStore:
         if dropped and self.archive_file:
             archived = self._load_archived()
             archived.extend(dropped)
-            self._save_archived(archived[- (archive_max or self.archive_max):])
+            self._save_archived(archived[-(archive_max or self.archive_max) :])
 
     def list_archived(self, limit: int = 10) -> list[Task]:
         """最近归档的任务（新 → 旧）"""
@@ -269,6 +274,7 @@ class TaskStore:
 
 
 # ---------------- 事件分发 ----------------
+
 
 class ProgressHub:
     """任务进度事件的限流与广播分发。

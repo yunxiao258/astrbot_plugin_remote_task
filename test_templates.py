@@ -32,8 +32,12 @@ def test_template_count():
     names = [t.name for t in TEMPLATES]
     check("英文名唯一", len(names) == len(set(names)))
     for tpl in TEMPLATES:
-        check(f"字段齐全: {tpl.name}", bool(tpl.title and tpl.description and tpl.cron and tpl.command))
+        check(
+            f"字段齐全: {tpl.name}",
+            bool(tpl.title and tpl.description and tpl.cron and tpl.command),
+        )
         from astrbot_plugin_remote_task.cron import CronExpr
+
         check(f"默认 cron 合法: {tpl.cron}", CronExpr.parse(tpl.cron) is not None)
     check("含每日备份", any(t.name == "daily_backup" for t in TEMPLATES))
     check("含每周统计日报", any(t.name == "weekly_report" for t in TEMPLATES))
@@ -59,7 +63,9 @@ def test_render():
     cron, cmd, err = tpl.render({"backup_dir": "D:\\data"})
     check("渲染成功无错误", err == "")
     check("cron 透传", cron == "0 2 * * *")
-    check("占位符替换", cmd == "备份目录 D:\\data 到 ./backup，完成后清理 7 天前的旧备份")
+    check(
+        "占位符替换", cmd == "备份目录 D:\\data 到 ./backup，完成后清理 7 天前的旧备份"
+    )
     check("默认参数生效", "./backup" in cmd)
 
     cron, cmd, err = tpl.render({"backup_dir": "D:\\x", "backup_root": "E:\\bak"})

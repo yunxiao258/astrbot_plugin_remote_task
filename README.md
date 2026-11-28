@@ -2,7 +2,7 @@
 
 AstrBot 插件：远程任务助手，在群里下发任务给 opencode 执行，自动选择 serve API 或本地 run，实时推送进度，支持取消、历史查询、定时任务与任务模板库。
 
-版本：v1.5.2 | 许可证：MIT
+版本：v1.5.3 | 许可证：MIT
 
 ## 功能
 
@@ -135,7 +135,7 @@ AstrBot 插件：远程任务助手，在群里下发任务给 opencode 执行�
 ## 依赖
 
 - Python 3.10+ / AstrBot 4.x
-- `requests`（一般已装）
+- `httpx`（AstrBot 自带异步 HTTP 库）
 - 本地 run 模式需要 `opencode` 在 PATH（或配置 `opencode_exe`）
 
 ## 更新记录

@@ -12,7 +12,7 @@ import tempfile
 _PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(_PLUGIN_DIR))
 
-from astrbot_plugin_remote_task.runner import (
+from astrbot_plugin_remote_task.runner import (  # noqa: E402
     RunProcess,
     _extract_text,
     build_run_command,
@@ -53,7 +53,10 @@ def test_extract_text():
     check("嵌套 text", _extract_text({"message": {"text": "世界"}}) == "世界")
     check("列表内容", _extract_text([{"content": "a"}, {"content": "b"}]) == "a\nb")
     check("空 dict 为空", _extract_text({}) == "")
-    check("循环引用安全", _extract_text({"a": {"b": {"c": {"d": {"e": {"f": {"g": {}}}}}}}}) == "")
+    check(
+        "循环引用安全",
+        _extract_text({"a": {"b": {"c": {"d": {"e": {"f": {"g": {}}}}}}}}) == "",
+    )
 
 
 def test_permission_rules_to_env():
@@ -61,8 +64,12 @@ def test_permission_rules_to_env():
     env = permission_rules_to_env({"external_directory": "allow"})
     check("合法规则生成环境变量", "OPENCODE_CONFIG_CONTENT" in env)
     import json
+
     cfg = json.loads(env["OPENCODE_CONFIG_CONTENT"])
-    check("变量内容是 permission 配置", cfg == {"permission": {"external_directory": "allow"}})
+    check(
+        "变量内容是 permission 配置",
+        cfg == {"permission": {"external_directory": "allow"}},
+    )
     check("空规则不注入", permission_rules_to_env(None) == {})
     check("空 dict 不注入", permission_rules_to_env({}) == {})
     check("非 dict 不注入", permission_rules_to_env("x") == {})
@@ -71,8 +78,12 @@ def test_permission_rules_to_env():
 def test_parse_run_event():
     print("[事件解析]")
     ev = parse_run_event('{"type":"message.updated","message":{"text":"你好"}}')
-    check("message.updated→text", ev is not None and ev[0] == "text" and ev[1] == "你好")
-    ev = parse_run_event('{"type":"tool","toolName":"bash","toolInput":{"command":"git push"}}')
+    check(
+        "message.updated→text", ev is not None and ev[0] == "text" and ev[1] == "你好"
+    )
+    ev = parse_run_event(
+        '{"type":"tool","toolName":"bash","toolInput":{"command":"git push"}}'
+    )
     check("tool→工具调用", ev is not None and ev[0] == "tool" and "git push" in ev[1])
     ev = parse_run_event('{"type":"permission.request","title":"x"}')
     check("permission→权限", ev is not None and ev[0] == "permission")
@@ -84,19 +95,29 @@ def test_parse_run_event():
 def test_run_done(tmp_path):
     print("[正常完成]")
     events = []
+
     async def on_event(tid, kind, text):
         events.append((kind, text))
+
     script = (
-        'import json,sys\n'
+        "import json,sys\n"
         'print(json.dumps({"type":"message.updated","message":{"text":"start"}}), flush=True)\n'
         'print(json.dumps({"type":"tool","toolName":"bash","toolInput":{"command":"echo hi"}}), flush=True)\n'
         'print(json.dumps({"type":"message.updated","message":{"text":"final output"}}), flush=True)\n'
     )
-    r = RunProcess("t1", "任务", tmp_path, timeout_no_output=60,
-                   on_event=on_event, cmd_override=[sys.executable, "-c", script])
+    r = RunProcess(
+        "t1",
+        "任务",
+        tmp_path,
+        timeout_no_output=60,
+        on_event=on_event,
+        cmd_override=[sys.executable, "-c", script],
+    )
+
     async def go():
         assert await r.start()
         return await r.wait()
+
     status = run(go())
     check("状态 done", status == "done")
     check("事件捕获", any(k == "text" and t == "start" for k, t in events))
@@ -106,11 +127,22 @@ def test_run_done(tmp_path):
 
 def test_run_failure_exit(tmp_path):
     print("[非零退出]")
-    r = RunProcess("t2", "x", tmp_path, timeout_no_output=60,
-                   cmd_override=[sys.executable, "-c", "import sys; sys.stderr.write('boom\\n'); sys.exit(3)"])
+    r = RunProcess(
+        "t2",
+        "x",
+        tmp_path,
+        timeout_no_output=60,
+        cmd_override=[
+            sys.executable,
+            "-c",
+            "import sys; sys.stderr.write('boom\\n'); sys.exit(3)",
+        ],
+    )
+
     async def go():
         assert await r.start()
         return await r.wait()
+
     status = run(go())
     check("失败状态", status == "failed")
     check("错误捕获 stderr", "boom" in r.error)
@@ -118,12 +150,23 @@ def test_run_failure_exit(tmp_path):
 
 def test_run_no_output_timeout(tmp_path):
     print("[无输出超时]")
-    r = RunProcess("t3", "x", tmp_path, timeout_no_output=30,
-                   cmd_override=[sys.executable, "-c", "import time; print('ok', flush=True); time.sleep(10)"])
+    r = RunProcess(
+        "t3",
+        "x",
+        tmp_path,
+        timeout_no_output=30,
+        cmd_override=[
+            sys.executable,
+            "-c",
+            "import time; print('ok', flush=True); time.sleep(10)",
+        ],
+    )
     r.timeout_no_output = 1  # 跳过 30s 下限以加速测试
+
     async def go():
         assert await r.start()
         return await r.wait()
+
     status = run(go())
     check("超时→failed", status == "failed")
     check("错误含无输出提示", "无新输出" in r.error or "卡在 ask" in r.error)
@@ -131,23 +174,37 @@ def test_run_no_output_timeout(tmp_path):
 
 def test_run_cancel(tmp_path):
     print("[取消]")
-    r = RunProcess("t4", "x", tmp_path, timeout_no_output=120,
-                   cmd_override=[sys.executable, "-c", "import time; time.sleep(10)"])
+    r = RunProcess(
+        "t4",
+        "x",
+        tmp_path,
+        timeout_no_output=120,
+        cmd_override=[sys.executable, "-c", "import time; time.sleep(10)"],
+    )
+
     async def go():
         assert await r.start()
         await asyncio.sleep(1.0)
         await r.cancel()
         return await r.wait()
+
     status = run(go())
     check("取消→aborted", status == "aborted")
 
 
 def test_run_start_failure(tmp_path):
     print("[启动失败]")
-    r = RunProcess("t5", "x", tmp_path, timeout_no_output=60,
-                   cmd_override=[os.path.join(tmp_path, "no_such_exe_12345.exe")])
+    r = RunProcess(
+        "t5",
+        "x",
+        tmp_path,
+        timeout_no_output=60,
+        cmd_override=[os.path.join(tmp_path, "no_such_exe_12345.exe")],
+    )
+
     async def go():
         return await r.start()
+
     ok = run(go())
     check("找不到可执行返回 False", ok is False)
     check("error 有原因", "启动失败" in r.error)

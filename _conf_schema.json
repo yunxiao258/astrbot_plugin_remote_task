@@ -22,7 +22,8 @@
   "serve_password": {
     "description": "opencode serve HTTP Basic Auth 密码（可选，支持 env:/file:/dpapi:/base64: 前缀）",
     "type": "string",
-    "default": ""
+    "default": "",
+    "secret": true
   },
   "serve_host": {
     "description": "插件托管 serve 时的监听主机（本机用 127.0.0.1）",

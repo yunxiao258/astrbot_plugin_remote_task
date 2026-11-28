@@ -16,7 +16,7 @@ import shutil
 import signal
 import sys
 import time
-from typing import Callable, Coroutine
+from collections.abc import Callable, Coroutine
 
 from astrbot.api import logger
 
@@ -24,6 +24,7 @@ DEFAULT_EXE = "opencode"
 
 
 # ---------------- 命令构造 ----------------
+
 
 def build_run_command(
     desc: str,
@@ -48,13 +49,12 @@ def permission_rules_to_env(rules: dict | None) -> dict:
     if not rules or not isinstance(rules, dict):
         return {}
     return {
-        "OPENCODE_CONFIG_CONTENT": json.dumps(
-            {"permission": rules}, ensure_ascii=False
-        )
+        "OPENCODE_CONFIG_CONTENT": json.dumps({"permission": rules}, ensure_ascii=False)
     }
 
 
 # ---------------- 事件解析 ----------------
+
 
 def _extract_text(payload, depth: int = 0) -> str:
     """从事件 payload 中宽松提取文本内容（递归找 text/content 字符串）"""
@@ -107,7 +107,11 @@ def parse_run_event(line: str) -> tuple[str, str] | None:
         tool = data.get("toolName") or data.get("name") or data.get("tool") or "工具"
         args = data.get("toolInput") or data.get("input") or data.get("args") or {}
         if isinstance(args, dict):
-            arg_text = " ".join(f"{k}={v}" for k, v in args.items() if k in ("command", "file_path", "path", "pattern", "query"))
+            arg_text = " ".join(
+                f"{k}={v}"
+                for k, v in args.items()
+                if k in ("command", "file_path", "path", "pattern", "query")
+            )
         else:
             arg_text = str(args)[:120]
         return ("tool", f"{tool} {arg_text}".strip())
@@ -120,6 +124,7 @@ def parse_run_event(line: str) -> tuple[str, str] | None:
 
 
 # ---------------- 进程管理 ----------------
+
 
 class RunProcess:
     """本地 opencode run 子进程"""
@@ -214,7 +219,7 @@ class RunProcess:
                 line = await asyncio.wait_for(
                     self.proc.stdout.readline(), timeout=timeout
                 )
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 continue
             if not line:
                 break
@@ -246,7 +251,11 @@ class RunProcess:
         try:
             if sys.platform == "win32":
                 sub = await asyncio.create_subprocess_exec(
-                    "taskkill", "/PID", str(proc.pid), "/T", "/F",
+                    "taskkill",
+                    "/PID",
+                    str(proc.pid),
+                    "/T",
+                    "/F",
                     stdout=asyncio.subprocess.DEVNULL,
                     stderr=asyncio.subprocess.DEVNULL,
                 )

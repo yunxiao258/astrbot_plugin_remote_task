@@ -21,11 +21,11 @@ from datetime import datetime, timedelta
 
 # 各字段合法取值范围（与字段顺序对应）
 _FIELD_RANGES = (
-    (0, 59),   # 分
-    (0, 23),   # 时
-    (1, 31),   # 日
-    (1, 12),   # 月
-    (0, 7),    # 周（0 与 7 均为周日）
+    (0, 59),  # 分
+    (0, 23),  # 时
+    (1, 31),  # 日
+    (1, 12),  # 月
+    (0, 7),  # 周（0 与 7 均为周日）
 )
 _FIELD_NAMES = ("分", "时", "日", "月", "周")
 
@@ -97,7 +97,7 @@ class CronExpr:
         self.week_full = len(week) >= 7
 
     @classmethod
-    def parse(cls, expr: str) -> "CronExpr" | None:
+    def parse(cls, expr: str) -> CronExpr | None:
         """解析 5 段 cron 表达式；失败返回 None（不抛异常）"""
         parts = (expr or "").strip().split()
         if len(parts) != 5:
@@ -150,7 +150,9 @@ class CronExpr:
         days 越界时钳制到 1-366；start 所在分钟本身也会被检查（若触发则包含）。
         """
         days = max(1, min(int(days), 366))
-        end = start.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=days)
+        end = start.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(
+            days=days
+        )
         cur = start.replace(second=0, microsecond=0)
         out: list[datetime] = []
         for _ in range(days * 24 * 60 + 5):

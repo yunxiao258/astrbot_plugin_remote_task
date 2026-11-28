@@ -36,7 +36,16 @@ def check(name, cond):
 def test_validate_cron():
     print("[cron 校验]")
     good = ["0 9 * * *", "* * * * *", "*/5 * * * *", "0,30 9-18 * * 1-5", "15 3 * * 0"]
-    bad = ["0 9 * *", "a b c d e", "0 9 * * * *", "", "60 9 * * *", "0 24 * * *", "0 9 * * * 6", "*/0 * * * *"]
+    bad = [
+        "0 9 * *",
+        "a b c d e",
+        "0 9 * * * *",
+        "",
+        "60 9 * * *",
+        "0 24 * * *",
+        "0 9 * * * 6",
+        "*/0 * * * *",
+    ]
     for expr in good:
         check(f"合法: {expr}", validate_cron(expr))
     for expr in bad:
@@ -99,10 +108,15 @@ def test_manager_register():
     store.add(ScheduleEntry("s3", "*/10 * * * *", "c", "u", enabled=False))  # 停用跳过
 
     submitted = []
-    mgr = ScheduleManager(store, lambda desc, umo, sid: submitted.append((desc, umo, sid)))
+    mgr = ScheduleManager(
+        store, lambda desc, umo, sid: submitted.append((desc, umo, sid))
+    )
     n = asyncio.run(mgr.register_all(cron))
     check("仅注册合法启用条目", n == 1)
-    check("job 名称生成", len(cron.jobs) == 1 and "remote_task_sched" in cron.jobs[0]["name"])
+    check(
+        "job 名称生成",
+        len(cron.jobs) == 1 and "remote_task_sched" in cron.jobs[0]["name"],
+    )
     check("cron 表达式透传", cron.jobs[0]["cron_expression"] == "0 9 * * *")
 
     # 触发 handler：模拟调度器回调

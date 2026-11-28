@@ -14,7 +14,14 @@ help: |
   - /任务 serve 状态|启动|停止：管理 opencode serve 后台进程
   管理命令（下发/取消/重试/serve 管理）仅限配置的 admin_umos 白名单。
   run_work_dir 为必填配置，未配置时拒绝下发任务。
-version: 1.5.2
+version: 1.5.3
 author: 云晓
 repo: https://github.com/yunxiao258/astrbot_plugin_remote_task
 astrbot_version: ">=4.0.0"
+social_link: https://github.com/yunxiao258
+tags:
+  - devops
+  - automation
+  - opencode
+  - 远程任务
+  - 定时任务

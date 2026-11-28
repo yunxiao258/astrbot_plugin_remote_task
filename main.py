@@ -21,11 +21,12 @@ from datetime import datetime, timedelta
 
 from astrbot.api import AstrBotConfig, logger
 from astrbot.api.all import MessageChain
-from astrbot.api.event import filter, AstrMessageEvent
+from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.message_components import Plain
-from astrbot.api.star import Context, Star, StarTools, register
+from astrbot.api.star import Context, Star, StarTools
 
 from .client import ServeClient, ServeManager
+
 try:
     from .hub_bridge import HUB_PROTOCOL_VERSION, emit_hub_event
 except ImportError:
@@ -44,8 +45,7 @@ from .tracker import (
     status_label,
 )
 
-
-PLUGIN_VERSION = "1.5.2"
+PLUGIN_VERSION = "1.5.3"
 
 
 def _cfg_int(cfg, key: str, default: int, min_val: int | None = None) -> int:
@@ -61,21 +61,17 @@ def _cfg_int(cfg, key: str, default: int, min_val: int | None = None) -> int:
     return max(min_val, val) if min_val is not None else val
 
 
-@register(
-    "astrbot_plugin_remote_task",
-    "云晓",
-    "opencode 远程任务助手：群里下发任务给 opencode 执行",
-    PLUGIN_VERSION,
-    repo="https://github.com/yunxiao258/astrbot_plugin_remote_task",
-)
 class RemoteTaskPlugin(Star):
     HUB_PROTOCOL_VERSION = HUB_PROTOCOL_VERSION
+
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
         self.cfg = config
         self.plugin_dir = os.path.dirname(os.path.abspath(__file__))
         try:
-            data_dir = os.path.abspath(str(StarTools.get_data_dir("astrbot_plugin_remote_task")))
+            data_dir = os.path.abspath(
+                str(StarTools.get_data_dir("astrbot_plugin_remote_task"))
+            )
         except Exception:
             data_dir = os.path.join(
                 os.path.dirname(os.path.dirname(self.plugin_dir)),
@@ -88,9 +84,13 @@ class RemoteTaskPlugin(Star):
         _legacy_dir = os.path.join(self.plugin_dir, "data")
         if os.path.isdir(_legacy_dir) and os.path.abspath(_legacy_dir) != data_dir:
             import shutil
+
             try:
                 for _fn in os.listdir(_legacy_dir):
-                    _sp, _dp = os.path.join(_legacy_dir, _fn), os.path.join(data_dir, _fn)
+                    _sp, _dp = (
+                        os.path.join(_legacy_dir, _fn),
+                        os.path.join(data_dir, _fn),
+                    )
                     if os.path.isfile(_sp) and not os.path.exists(_dp):
                         shutil.copy2(_sp, _dp)
             except Exception:
@@ -268,7 +268,7 @@ class RemoteTaskPlugin(Star):
             if t == v:
                 return ""
             if t.startswith(v + " "):
-                return t[len(v):].strip()
+                return t[len(v) :].strip()
         return t
 
     @filter.command("任务列表", alias={"任务list"})
@@ -376,16 +376,22 @@ class RemoteTaskPlugin(Star):
             return
         desc = self._strip_self_cmd(event.message_str, "任务下发")
         if desc.startswith("任务执行 "):
-            desc = desc[len("任务执行 "):].strip()
+            desc = desc[len("任务执行 ") :].strip()
         if desc.startswith("任务跑 "):
-            desc = desc[len("任务跑 "):].strip()
+            desc = desc[len("任务跑 ") :].strip()
         if not desc:
             text = "用法: /任务下发 <任务描述> [--callback @群ID|u@用户ID]"
         elif not self._is_admin(event):
             text = self._deny()
         else:
             desc, callback_raw = self._extract_callback(desc)
-            text = await self._submit(desc, str(event.session), self._event_self_id(event), str(event.get_sender_id() or ""), callback_raw)
+            text = await self._submit(
+                desc,
+                str(event.session),
+                self._event_self_id(event),
+                str(event.get_sender_id() or ""),
+                callback_raw,
+            )
         await self._safe_send(event, text)
 
     @filter.command("任务serve")
@@ -412,7 +418,7 @@ class RemoteTaskPlugin(Star):
                 arg = ""
                 break
             if arg.startswith(prefix + " "):
-                arg = arg[len(prefix):].strip()
+                arg = arg[len(prefix) :].strip()
                 break
         tokens = arg.split()
         if not tokens:
@@ -459,7 +465,13 @@ class RemoteTaskPlugin(Star):
             desc, callback_raw = self._extract_callback(desc)
             if not desc:
                 return "用法: /任务 下发 <任务描述>（或直接 /任务 <描述>）"
-            return await self._submit(desc, str(event.session), self._event_self_id(event), str(event.get_sender_id() or ""), callback_raw)
+            return await self._submit(
+                desc,
+                str(event.session),
+                self._event_self_id(event),
+                str(event.get_sender_id() or ""),
+                callback_raw,
+            )
         if cmd == "定时":
             if not is_admin:
                 return self._deny()
@@ -486,7 +498,9 @@ class RemoteTaskPlugin(Star):
                 return "用法: /任务 重试 <id>"
             return await self._retry_task_cmd(tokens[1], event)
         if cmd in ("模板", "template"):
-            return await self._template_cmd(tokens[1:] if len(tokens) > 1 else [], event)
+            return await self._template_cmd(
+                tokens[1:] if len(tokens) > 1 else [], event
+            )
         if cmd in ("日历", "calendar"):
             if not is_admin:
                 return self._deny()
@@ -495,7 +509,13 @@ class RemoteTaskPlugin(Star):
         if not is_admin:
             return self._deny()
         desc, callback_raw = self._extract_callback(" ".join(tokens))
-        return await self._submit(desc, str(event.session), self._event_self_id(event), str(event.get_sender_id() or ""), callback_raw)
+        return await self._submit(
+            desc,
+            str(event.session),
+            self._event_self_id(event),
+            str(event.get_sender_id() or ""),
+            callback_raw,
+        )
 
     def _usage(self) -> str:
         return (
@@ -554,7 +574,9 @@ class RemoteTaskPlugin(Star):
     def _cron_manager(self):
         return getattr(self.context, "cron_manager", None)
 
-    async def _schedule_cmd(self, args: list[str], creator_umo: str, creator_self_id: str) -> str:
+    async def _schedule_cmd(
+        self, args: list[str], creator_umo: str, creator_self_id: str
+    ) -> str:
         if not args:
             return "用法: /任务 定时 <cron> <任务描述>\n例: /任务 定时 0 9 * * * 汇总昨天的更新\ncron 为 5 段式（分 时 日 月 周）"
         if args[0] in ("列表", "list"):
@@ -579,7 +601,9 @@ class RemoteTaskPlugin(Star):
         desc = " ".join(args[5:])
         return await self._create_schedule(cron, desc, creator_umo, creator_self_id)
 
-    async def _create_schedule(self, cron: str, desc: str, creator_umo: str, creator_self_id: str) -> str:
+    async def _create_schedule(
+        self, cron: str, desc: str, creator_umo: str, creator_self_id: str
+    ) -> str:
         """创建一条定时任务并注册到调度器（定时命令与模板创建共用）"""
         if not validate_cron(cron):
             return "❌ cron 表达式格式不正确（应为 5 段: 分 时 日 月 周，如 0 9 * * *）"
@@ -714,7 +738,7 @@ class RemoteTaskPlugin(Star):
                 i += 2
                 continue
             if t.startswith("--callback="):
-                callback = t[len("--callback="):]
+                callback = t[len("--callback=") :]
                 i += 1
                 continue
             kept.append(t)
@@ -757,13 +781,17 @@ class RemoteTaskPlugin(Star):
 
         无回调目标时静默跳过，维持原有播报行为。
         """
-        raw = (task.callback_target or "").strip() or str(self.cfg.get("callback_target", "") or "").strip()
+        raw = (task.callback_target or "").strip() or str(
+            self.cfg.get("callback_target", "") or ""
+        ).strip()
         targets = self._resolve_callback_targets(raw, task.creator_umo)
         if not targets:
             return
         for umo in targets:
             try:
-                await self._send_chain(umo, MessageChain([Plain(text)]), task.creator_self_id)
+                await self._send_chain(
+                    umo, MessageChain([Plain(text)]), task.creator_self_id
+                )
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"结果回调推送到 {umo} 失败: {e!r}")
 
@@ -817,7 +845,9 @@ class RemoteTaskPlugin(Star):
                 None,
             )
             bot = getattr(plat, "bot", None)
-            clients = getattr(bot, "_wsr_api_clients", None) or getattr(bot, "_api_clients", None)
+            clients = getattr(bot, "_wsr_api_clients", None) or getattr(
+                bot, "_api_clients", None
+            )
             if isinstance(clients, dict) and clients:
                 return str(next(iter(clients)))
         except Exception:  # noqa: BLE001
@@ -827,11 +857,11 @@ class RemoteTaskPlugin(Star):
     async def _send_chain(self, umo: str, chain, self_id: str) -> bool:
         """发送消息链；aiocqhttp 平台带 self_id 直发（多连接时缺 self_id 会 ApiNotAvailable）"""
         try:
+            from astrbot.api.all import MessageType
             from astrbot.core.platform.message_session import MessageSesion
             from astrbot.core.platform.sources.aiocqhttp.aiocqhttp_message_event import (
                 AiocqhttpMessageEvent,
             )
-            from astrbot.api.all import MessageType
 
             session = MessageSesion.from_str(umo)
             plat = next(
@@ -910,7 +940,9 @@ class RemoteTaskPlugin(Star):
             m in low
             for m in ("error", "fail", "failed", "失败", "错误", "异常", "出错")
         )
-        return f"\n结果: {RemoteTaskPlugin._clip(s)}" + ("\n⚠️ 结果可能包含错误，请查看详情" if warn else "")
+        return f"\n结果: {RemoteTaskPlugin._clip(s)}" + (
+            "\n⚠️ 结果可能包含错误，请查看详情" if warn else ""
+        )
 
     async def _on_progress(self, task_id: str, kind: str, text: str):
         """进度事件（限流后）广播到群"""
@@ -964,14 +996,16 @@ class RemoteTaskPlugin(Star):
     def _probe_line(self) -> str:
         if not self.serve_client:
             return "serve 客户端未配置（serve_url 为空）"
-        return "serve 可用: " + ("是（连接成功）" if self.serve_client.probe() else "否（连接失败，任务将走本地 run）")
+        return "serve 可用: " + (
+            "是（连接成功）"
+            if self.serve_client.probe()
+            else "否（连接失败，任务将走本地 run）"
+        )
 
     def _mode_report(self) -> str:
         mode, reason = self._decide_mode()
         work = self._work_dir()
-        return (
-            f"当前执行模式: {mode}\n原因: {reason}\n工作目录: {work or '未配置'}"
-        )
+        return f"当前执行模式: {mode}\n原因: {reason}\n工作目录: {work or '未配置'}"
 
     # ---------- 模式决策 ----------
 
@@ -1053,9 +1087,23 @@ class RemoteTaskPlugin(Star):
             await self._execute_with_retry(task)
             latest = self.store.get(task.id)
             if latest:
-                ev = "remote_task.completed" if latest.status == "done" else ("remote_task.failed" if latest.status == "failed" else "")
+                ev = (
+                    "remote_task.completed"
+                    if latest.status == "done"
+                    else ("remote_task.failed" if latest.status == "failed" else "")
+                )
                 if ev:
-                    emit_hub_event("astrbot_plugin_remote_task", ev, {"task_id": task.id, "status": latest.status, "umo": task.creator_umo, "summary": f"任务 #{task.id} ({latest.status}): {task.desc[:120]}"}, self.context)
+                    emit_hub_event(
+                        "astrbot_plugin_remote_task",
+                        ev,
+                        {
+                            "task_id": task.id,
+                            "status": latest.status,
+                            "umo": task.creator_umo,
+                            "summary": f"任务 #{task.id} ({latest.status}): {task.desc[:120]}",
+                        },
+                        self.context,
+                    )
         except asyncio.CancelledError:
             # 被管理员取消：尽力终止遗留 run 进程后退出
             runner = self._runners.pop(task.id, None)
@@ -1067,10 +1115,24 @@ class RemoteTaskPlugin(Star):
             raise
         except Exception as e:  # noqa: BLE001
             logger.exception(f"任务 #{task.id} 执行异常")
-            self.store.update(task.id, status="failed", error=str(e), finished_at=now_iso())
-            await self._broadcast(f"任务 #{task.id} 执行异常: {e}", task.creator_umo, task.creator_self_id)
+            self.store.update(
+                task.id, status="failed", error=str(e), finished_at=now_iso()
+            )
+            await self._broadcast(
+                f"任务 #{task.id} 执行异常: {e}", task.creator_umo, task.creator_self_id
+            )
             await self._push_result_callback(task, f"📬 任务 #{task.id} 执行异常: {e}")
-            emit_hub_event("astrbot_plugin_remote_task", "remote_task.failed", {"task_id": task.id, "status": "failed", "umo": task.creator_umo, "summary": f"任务 #{task.id} 异常: {e}"}, self.context)
+            emit_hub_event(
+                "astrbot_plugin_remote_task",
+                "remote_task.failed",
+                {
+                    "task_id": task.id,
+                    "status": "failed",
+                    "umo": task.creator_umo,
+                    "summary": f"任务 #{task.id} 异常: {e}",
+                },
+                self.context,
+            )
         finally:
             self._watch.pop(task.id, None)
 
@@ -1087,10 +1149,7 @@ class RemoteTaskPlugin(Star):
             else:
                 await self._execute_run(task)
             # 仅失败状态可重试（已取消/已完成/成功不重试）
-            if (
-                self._get_status(task.id) != "failed"
-                or attempt >= max_retries
-            ):
+            if self._get_status(task.id) != "failed" or attempt >= max_retries:
                 break
             attempt += 1
             try:
@@ -1117,7 +1176,11 @@ class RemoteTaskPlugin(Star):
                 # 重试等待期间被取消：任务维持 pending 并在重启后归为 failed
                 raise
         # 重试耗尽后最终失败状态补一次提示
-        if self._get_status(task.id) == "failed" and task.retry_count > 0 and attempt == max_retries:
+        if (
+            self._get_status(task.id) == "failed"
+            and task.retry_count > 0
+            and attempt == max_retries
+        ):
             await self._broadcast(
                 f"任务 #{task.id} 重试 {max_retries} 次后仍失败",
                 task.creator_umo,
@@ -1133,7 +1196,9 @@ class RemoteTaskPlugin(Star):
             task_id=task.id,
             desc=task.desc,
             work_dir=self._work_dir(),
-            timeout_no_output=_cfg_int(self.cfg, "run_no_output_timeout_seconds", 120, min_val=10),
+            timeout_no_output=_cfg_int(
+                self.cfg, "run_no_output_timeout_seconds", 120, min_val=10
+            ),
             auto_approve=bool(self.cfg.get("run_auto_approve", False)),
             on_event=self._on_run_event,
             opencode_exe=self.cfg.get("opencode_exe", "") or None,
@@ -1142,24 +1207,34 @@ class RemoteTaskPlugin(Star):
         self._runners[task.id] = runner
         ok = await runner.start()
         if not ok:
-            self.store.update(task.id, status="failed", error=runner.error, finished_at=now_iso())
+            self.store.update(
+                task.id, status="failed", error=runner.error, finished_at=now_iso()
+            )
             await self._broadcast(
                 f"任务 #{task.id} 启动失败: {runner.error}",
-                task.creator_umo, task.creator_self_id, task.creator_user_id,
+                task.creator_umo,
+                task.creator_self_id,
+                task.creator_user_id,
             )
             return
         self.store.update(task.id, status="running", pid=runner.pid)
         await self._broadcast(
-            f"任务 #{task.id} 开始执行（本地 run，PID {runner.pid}）", task.creator_umo, task.creator_self_id
+            f"任务 #{task.id} 开始执行（本地 run，PID {runner.pid}）",
+            task.creator_umo,
+            task.creator_self_id,
         )
         status = await runner.wait()
         t = self.store.get(task.id)
         summary = (t.summary if t else "") or (runner.error or "")
         if status == "done":
-            self.store.update(task.id, status="done", summary=summary, finished_at=now_iso())
+            self.store.update(
+                task.id, status="done", summary=summary, finished_at=now_iso()
+            )
             await self._broadcast(
                 f"任务 #{task.id} 完成{self._result_tail(summary)}",
-                task.creator_umo, task.creator_self_id, task.creator_user_id,
+                task.creator_umo,
+                task.creator_self_id,
+                task.creator_user_id,
             )
             rc = runner.returncode if runner.returncode is not None else 0
             await self._push_result_callback(
@@ -1168,12 +1243,18 @@ class RemoteTaskPlugin(Star):
             )
         elif status == "aborted":
             self.store.update(task.id, status="aborted", finished_at=now_iso())
-            await self._broadcast(f"任务 #{task.id} 已取消", task.creator_umo, task.creator_self_id)
+            await self._broadcast(
+                f"任务 #{task.id} 已取消", task.creator_umo, task.creator_self_id
+            )
         else:
-            self.store.update(task.id, status="failed", error=runner.error, finished_at=now_iso())
+            self.store.update(
+                task.id, status="failed", error=runner.error, finished_at=now_iso()
+            )
             await self._broadcast(
                 f"任务 #{task.id} 失败: {self._clip(runner.error)}",
-                task.creator_umo, task.creator_self_id, task.creator_user_id,
+                task.creator_umo,
+                task.creator_self_id,
+                task.creator_user_id,
             )
             await self._push_result_callback(
                 task,
@@ -1213,8 +1294,15 @@ class RemoteTaskPlugin(Star):
             return
         sid = await asyncio.to_thread(self.serve_client.create_session, task.desc)
         if not sid:
-            self.store.update(task.id, status="failed", error="创建 serve 会话失败", finished_at=now_iso())
-            await self._broadcast(f"任务 #{task.id} 创建会话失败", task.creator_umo, task.creator_self_id)
+            self.store.update(
+                task.id,
+                status="failed",
+                error="创建 serve 会话失败",
+                finished_at=now_iso(),
+            )
+            await self._broadcast(
+                f"任务 #{task.id} 创建会话失败", task.creator_umo, task.creator_self_id
+            )
             return
         self._task_by_session[sid] = task.id
         if self._get_status(task.id) == "aborted":
@@ -1222,14 +1310,27 @@ class RemoteTaskPlugin(Star):
             return
         if not await asyncio.to_thread(self.serve_client.send_prompt, sid, task.desc):
             self._task_by_session.pop(sid, None)
-            self.store.update(task.id, status="failed", error="serve 下发 prompt 失败", finished_at=now_iso())
-            await self._broadcast(f"任务 #{task.id} 下发 prompt 失败", task.creator_umo, task.creator_self_id)
+            self.store.update(
+                task.id,
+                status="failed",
+                error="serve 下发 prompt 失败",
+                finished_at=now_iso(),
+            )
+            await self._broadcast(
+                f"任务 #{task.id} 下发 prompt 失败",
+                task.creator_umo,
+                task.creator_self_id,
+            )
             return
         self.store.update(task.id, status="running", session_id=sid)
         await self._broadcast(
-            f"任务 #{task.id} 开始执行（serve API，会话 {sid[:8]}）", task.creator_umo, task.creator_self_id
+            f"任务 #{task.id} 开始执行（serve API，会话 {sid[:8]}）",
+            task.creator_umo,
+            task.creator_self_id,
         )
-        timeout = max(30, _cfg_int(self.cfg, "run_no_output_timeout_seconds", 120, min_val=10) * 6)
+        timeout = max(
+            30, _cfg_int(self.cfg, "run_no_output_timeout_seconds", 120, min_val=10) * 6
+        )
         idle_limit = _cfg_int(self.cfg, "serve_idle_complete_seconds", 60, min_val=30)
         deadline = time.monotonic() + timeout
         completed = False
@@ -1260,7 +1361,9 @@ class RemoteTaskPlugin(Star):
         if self._get_status(task.id) == "aborted":
             return
         text = await asyncio.to_thread(
-            self.serve_client.get_message_text, sid, _cfg_int(self.cfg, "result_max_chars", 500, min_val=50)
+            self.serve_client.get_message_text,
+            sid,
+            _cfg_int(self.cfg, "result_max_chars", 500, min_val=50),
         )
         if completed:
             status = "done"
@@ -1269,20 +1372,31 @@ class RemoteTaskPlugin(Star):
             status = "failed"
             summary = ""
         if status == "done":
-            self.store.update(task.id, status="done", summary=summary, finished_at=now_iso())
+            self.store.update(
+                task.id, status="done", summary=summary, finished_at=now_iso()
+            )
             await self._broadcast(
                 f"任务 #{task.id} 完成{self._result_tail(summary)}",
-                task.creator_umo, task.creator_self_id, task.creator_user_id,
+                task.creator_umo,
+                task.creator_self_id,
+                task.creator_user_id,
             )
             await self._push_result_callback(
                 task,
                 f"📬 任务 #{task.id} 完成（serve API）{self._result_tail(summary)}",
             )
         else:
-            self.store.update(task.id, status="failed", error="serve 会话超时未完成", finished_at=now_iso())
+            self.store.update(
+                task.id,
+                status="failed",
+                error="serve 会话超时未完成",
+                finished_at=now_iso(),
+            )
             await self._broadcast(
                 f"任务 #{task.id} 超时未完成（无完成事件，已视为失败）",
-                task.creator_umo, task.creator_self_id, task.creator_user_id,
+                task.creator_umo,
+                task.creator_self_id,
+                task.creator_user_id,
             )
             await self._push_result_callback(
                 task,
@@ -1336,7 +1450,9 @@ class RemoteTaskPlugin(Star):
             return f"任务 #{task_id} 当前没有请求审批的权限（插件重启后挂起请求会失效）"
         if not self.serve_client:
             return "serve 客户端未配置（serve_url 为空），无法审批"
-        response = "always" if (approve and remember) else ("once" if approve else "reject")
+        response = (
+            "always" if (approve and remember) else ("once" if approve else "reject")
+        )
         ok = await asyncio.to_thread(
             self.serve_client.respond_permission, session_id, perm_id, response
         )
@@ -1377,7 +1493,9 @@ class RemoteTaskPlugin(Star):
         if watcher and not watcher.done():
             watcher.cancel()
         self.store.update(task_id, status="aborted", finished_at=now_iso())
-        await self._broadcast(f"任务 #{task_id} 已由管理员取消", t.creator_umo, t.creator_self_id)
+        await self._broadcast(
+            f"任务 #{task_id} 已由管理员取消", t.creator_umo, t.creator_self_id
+        )
         return f"任务 #{task_id} 已取消"
 
     # ---------- 工具 ----------
@@ -1446,7 +1564,12 @@ class RemoteTaskPlugin(Star):
         return {
             "version": PLUGIN_VERSION,
             "status": "online",
-            "metrics": {"任务记录": len(tasks), "运行中": running, "失败数": failed, "serve在线": "是" if self._serve_listening else "否"},
+            "metrics": {
+                "任务记录": len(tasks),
+                "运行中": running,
+                "失败数": failed,
+                "serve在线": "是" if self._serve_listening else "否",
+            },
             "actions": ["list_tasks", "get_mode"],
         }
 
@@ -1455,7 +1578,24 @@ class RemoteTaskPlugin(Star):
         if action == "list_tasks":
             lim = min(50, _cfg_int(p, "limit", 10, min_val=1))
             tasks = self.store.list_recent(lim)
-            return {"ok": True, "data": [{"id": t.id, "status": t.status, "desc": t.desc[:100], "created_at": t.created_at} for t in tasks]}
+            return {
+                "ok": True,
+                "data": [
+                    {
+                        "id": t.id,
+                        "status": t.status,
+                        "desc": t.desc[:100],
+                        "created_at": t.created_at,
+                    }
+                    for t in tasks
+                ],
+            }
         if action == "get_mode":
-            return {"ok": True, "data": {"mode": self.cfg.get("mode", "auto"), "serve_listening": self._serve_listening}}
+            return {
+                "ok": True,
+                "data": {
+                    "mode": self.cfg.get("mode", "auto"),
+                    "serve_listening": self._serve_listening,
+                },
+            }
         return {"ok": False, "error": f"不支持的动作：{action}"}

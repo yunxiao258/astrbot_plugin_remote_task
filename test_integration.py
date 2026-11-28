@@ -12,10 +12,14 @@ import tempfile
 _PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(_PLUGIN_DIR))
 
-from astrbot_plugin_remote_task.client import ServeManager
-from astrbot_plugin_remote_task.main import RemoteTaskPlugin
-from astrbot_plugin_remote_task.scheduler import ScheduleEntry, ScheduleStore, ScheduleManager
-from astrbot_plugin_remote_task.tracker import ProgressHub, Task, TaskStore
+from astrbot_plugin_remote_task.client import ServeManager  # noqa: E402
+from astrbot_plugin_remote_task.main import RemoteTaskPlugin  # noqa: E402
+from astrbot_plugin_remote_task.scheduler import (  # noqa: E402
+    ScheduleEntry,
+    ScheduleManager,
+    ScheduleStore,
+)
+from astrbot_plugin_remote_task.tracker import ProgressHub, Task, TaskStore  # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -96,27 +100,29 @@ async def fake_broadcast(msg, umo, sid, uid=""):
 
 
 def make_plugin(tmp_path, cfg_extra=None, session=None):
-    cfg = FakeCfg(**{
-        "enabled": True,
-        "serve_url": "http://127.0.0.1:4096",
-        "serve_port": 4096,
-        "serve_host": "127.0.0.1",
-        "serve_username": "",
-        "serve_password": "",
-        "run_work_dir": os.path.join(tmp_path, "work"),
-        "run_auto_approve": False,
-        "run_no_output_timeout_seconds": 120,
-        "opencode_exe": os.path.join(tmp_path, "fake_opencode_not_exist.exe"),
-        "admin_umos": ADMIN_UMO,
-        "result_max_chars": 500,
-        "max_tasks": 50,
-        "progress_push": True,
-        "broadcast_umo": "",
-        "retry_max": 0,
-        "retry_interval_seconds": 60,
-        "archive_max": 200,
-        **(cfg_extra or {}),
-    })
+    cfg = FakeCfg(
+        **{
+            "enabled": True,
+            "serve_url": "http://127.0.0.1:4096",
+            "serve_port": 4096,
+            "serve_host": "127.0.0.1",
+            "serve_username": "",
+            "serve_password": "",
+            "run_work_dir": os.path.join(tmp_path, "work"),
+            "run_auto_approve": False,
+            "run_no_output_timeout_seconds": 120,
+            "opencode_exe": os.path.join(tmp_path, "fake_opencode_not_exist.exe"),
+            "admin_umos": ADMIN_UMO,
+            "result_max_chars": 500,
+            "max_tasks": 50,
+            "progress_push": True,
+            "broadcast_umo": "",
+            "retry_max": 0,
+            "retry_interval_seconds": 60,
+            "archive_max": 200,
+            **(cfg_extra or {}),
+        }
+    )
     plugin = RemoteTaskPlugin.__new__(RemoteTaskPlugin)
     plugin.cfg = cfg
     plugin.plugin_dir = _PLUGIN_DIR
@@ -162,7 +168,10 @@ def test_mention_creator_and_result_tail(tmp_path):
 
     first = chain.chain[0]
     check("onebot 群播报 @ 下发者", isinstance(first, At) and first.qq == 10001)
-    check("文本仍随消息链", "任务完成" in "".join(c.text for c in chain.chain if hasattr(c, "text")))
+    check(
+        "文本仍随消息链",
+        "任务完成" in "".join(c.text for c in chain.chain if hasattr(c, "text")),
+    )
 
     # 私聊/非 onebot 不 @
     chain2 = p._build_chain("x", "onebot:FriendMessage:1", "10001")
@@ -204,14 +213,24 @@ def test_admin_gate(tmp_path):
         check("未配置白名单拒绝 serve 管理", "admin_umos" in r3)
         r4 = await p._handle(FakeEvent("列表"))
         check("查询命令不受白名单限制", "暂无任务" in r4)
+
     run(go())
 
 
 def test_query_commands(tmp_path):
     print("[查询命令]")
     p = make_plugin(tmp_path)
-    p.store.add(Task(id="q1", desc="任务甲", creator_umo="u", mode="run",
-                     status="done", summary="ok", created_at="2026-08-05 10:00:00"))
+    p.store.add(
+        Task(
+            id="q1",
+            desc="任务甲",
+            creator_umo="u",
+            mode="run",
+            status="done",
+            summary="ok",
+            created_at="2026-08-05 10:00:00",
+        )
+    )
 
     async def go():
         r1 = await p._handle(FakeEvent("列表"))
@@ -226,6 +245,7 @@ def test_query_commands(tmp_path):
         check("serve 状态", "未托管" in r5 or "serve" in r5)
         r6 = await p._handle(FakeEvent("乱来"))
         check("未知子命令作为任务下发拒绝或提示", isinstance(r6, str))
+
     run(go())
 
 
@@ -236,16 +256,20 @@ def test_submit_no_workdir(tmp_path):
     async def go():
         r = await p._handle(FakeEvent("下发 检查一下磁盘"))
         check("拒绝并提示 run_work_dir", "run_work_dir" in r)
+
     run(go())
 
 
 def test_submit_workdir_missing(tmp_path):
     print("[工作目录不存在拒绝]")
-    p = make_plugin(tmp_path, cfg_extra={"run_work_dir": os.path.join(tmp_path, "not_exist_dir")})
+    p = make_plugin(
+        tmp_path, cfg_extra={"run_work_dir": os.path.join(tmp_path, "not_exist_dir")}
+    )
 
     async def go():
         r = await p._handle(FakeEvent("下发 检查磁盘"))
         check("拒绝并提示目录不存在", "工作目录不存在" in r)
+
     run(go())
 
 
@@ -258,7 +282,10 @@ def test_submit_and_fail_chain(tmp_path):
     async def go():
         r = await p._handle(FakeEvent("下发 输出文件列表"))
         check("受理返回任务 ID", "任务" in r and "本地 run" in r)
-        check("播报下发公告", any("下发任务" in c.chain[0].text for _, c in p.context.sent))
+        check(
+            "播报下发公告",
+            any("下发任务" in c.chain[0].text for _, c in p.context.sent),
+        )
         # 等 watcher 收尾（opencode 不存在 → 启动失败）
         for _ in range(30):
             if not p._watch:
@@ -269,6 +296,7 @@ def test_submit_and_fail_chain(tmp_path):
         check("失败原因已记录", "启动失败" in t.error)
         r2 = await p._handle(FakeEvent("取消 " + t.id))
         check("已结束任务无需取消", "无需取消" in r2)
+
     run(go())
 
 
@@ -279,6 +307,7 @@ def test_cancel_unknown(tmp_path):
     async def go():
         r = await p._handle(FakeEvent("取消 999"))
         check("提示不存在", "不存在" in r)
+
     run(go())
 
 
@@ -300,9 +329,14 @@ def test_utils(tmp_path):
 def test_mode_report_reason(tmp_path):
     print("[模式报告原因]")
     p = make_plugin(tmp_path, cfg_extra={"run_work_dir": ""})
+
     async def go():
         mode, reason = p._decide_mode()
-        check("无 serve 无目录 → 不可执行", mode == "不可执行" and "run_work_dir" in reason)
+        check(
+            "无 serve 无目录 → 不可执行",
+            mode == "不可执行" and "run_work_dir" in reason,
+        )
+
     run(go())
 
 
@@ -311,9 +345,21 @@ def test_approve_permission(tmp_path):
     p = make_plugin(tmp_path)
     fake = FakeServeClient()
     p.serve_client = fake
-    p.store.add(Task(id="perm1", desc="审批任务", creator_umo=ADMIN_UMO, mode="serve",
-                     status="running", session_id="sess-1"))
-    p._task_permissions["perm1"] = {"session_id": "sess-1", "permission_id": "per_1", "detail": "x"}
+    p.store.add(
+        Task(
+            id="perm1",
+            desc="审批任务",
+            creator_umo=ADMIN_UMO,
+            mode="serve",
+            status="running",
+            session_id="sess-1",
+        )
+    )
+    p._task_permissions["perm1"] = {
+        "session_id": "sess-1",
+        "permission_id": "per_1",
+        "detail": "x",
+    }
 
     async def go():
         r1 = await p._handle(FakeEvent("同意 perm1"))
@@ -321,11 +367,19 @@ def test_approve_permission(tmp_path):
         check("once 语义", fake.calls[-1] == ("sess-1", "per_1", "once"))
         check("审批后清除挂起记录", "perm1" not in p._task_permissions)
 
-        p._task_permissions["perm1"] = {"session_id": "sess-1", "permission_id": "per_2", "detail": "x"}
+        p._task_permissions["perm1"] = {
+            "session_id": "sess-1",
+            "permission_id": "per_2",
+            "detail": "x",
+        }
         r2 = await p._handle(FakeEvent("同意 perm1 always"))
         check("always 语义", fake.calls[-1][2] == "always" and "已同意" in r2)
 
-        p._task_permissions["perm1"] = {"session_id": "sess-1", "permission_id": "per_3", "detail": "x"}
+        p._task_permissions["perm1"] = {
+            "session_id": "sess-1",
+            "permission_id": "per_3",
+            "detail": "x",
+        }
         r3 = await p._handle(FakeEvent("拒绝 perm1"))
         check("拒绝语义", fake.calls[-1][2] == "reject" and "已拒绝" in r3)
 
@@ -340,14 +394,21 @@ def test_approve_permission(tmp_path):
         check("已结束任务提示", "未在运行" in r6)
 
         p.store.update("perm1", status="running")
-        p._task_permissions["perm1"] = {"session_id": "sess-1", "permission_id": "per_4", "detail": "x"}
+        p._task_permissions["perm1"] = {
+            "session_id": "sess-1",
+            "permission_id": "per_4",
+            "detail": "x",
+        }
         fake.fail = True
         r7 = await p._handle(FakeEvent("同意 perm1"))
         check("审批失败提示", "失败" in r7)
         fake.fail = False
 
-        r8 = await p._handle(FakeEvent("同意 perm1", session="default:GroupMessage:111"))
+        r8 = await p._handle(
+            FakeEvent("同意 perm1", session="default:GroupMessage:111")
+        )
         check("非管理员拒绝审批", "没有执行此命令的权限" in r8)
+
     run(go())
 
 
@@ -373,6 +434,7 @@ def test_self_and_repeat_message(tmp_path):
         check("同 id 2 秒内重复", p._is_repeat_message(ev1))
         ev2 = RawEvent("x", {"message_id": "m2"})
         check("不同 id 不重复", not p._is_repeat_message(ev2))
+
     run(go())
 
 
@@ -384,22 +446,29 @@ def test_deferred_save_lifecycle(tmp_path):
     p = make_plugin(tmp_path)
     p.store = TaskStore(store_path, max_tasks=50)
 
-    t = p.store.add(Task(id="l1", desc="节流任务", creator_umo=ADMIN_UMO, mode="run"))
+    t = p.store.add(Task(id="l1", desc="节流任务", creator_umo=ADMIN_UMO, mode="run"))  # noqa: F841
     # 高频事件：仅内存更新，不落盘
     p.store.update("l1", save=False, summary="第一段输出")
     p.store.update("l1", save=False, summary="第二段输出")
     with open(store_path, "r", encoding="utf-8") as fh:
         import json as _json
+
         on_disk = _json.load(fh)
     disk_task = next((x for x in on_disk if x["id"] == "l1"), None)
-    check("save=False 不写盘", disk_task is None or disk_task.get("summary") != "第二段输出")
+    check(
+        "save=False 不写盘",
+        disk_task is None or disk_task.get("summary") != "第二段输出",
+    )
     check("内存已更新 summary", p.store.get("l1").summary == "第二段输出")
     # 任务终结：一次落盘带上最新 summary
     p.store.update("l1", status="done", finished_at=now_iso())
     with open(store_path, "r", encoding="utf-8") as fh:
         on_disk = _json.load(fh)
     disk_task = next((x for x in on_disk if x["id"] == "l1"), None)
-    check("终结时落盘最新 summary", disk_task is not None and disk_task["summary"] == "第二段输出")
+    check(
+        "终结时落盘最新 summary",
+        disk_task is not None and disk_task["summary"] == "第二段输出",
+    )
     check("终结状态持久化", disk_task["status"] == "done")
 
     # 生命周期：重启加载后 running/pending 标记 failed
@@ -416,7 +485,7 @@ def test_retry_chain(tmp_path):
     print("[失败自动重试]")
     p = make_plugin(tmp_path, cfg_extra={"retry_max": 2, "retry_interval_seconds": 1})
     calls = {"n": 0}
-    messages = []
+    messages = []  # noqa: F841
 
     async def fake_run(task):
         calls["n"] += 1
@@ -439,6 +508,7 @@ def test_retry_chain(tmp_path):
         check("最终成功", t2.status == "done")
         check("retry_count 记录", t2.retry_count == 2)
         check("重试广播提示", any("重试" in m for m in _BROADCAST_LOG))
+
     run(go())
 
 
@@ -460,6 +530,7 @@ def test_retry_not_for_aborted(tmp_path):
         p._broadcast = fake_broadcast
         await p._execute(t)
         check("aborted 不触发重试", calls["n"] == 1)
+
     run(go())
 
 
@@ -482,6 +553,7 @@ def test_retry_zero_disabled(tmp_path):
         await p._execute(t)
         check("仅执行一次", calls["n"] == 1)
         check("状态 failed", p.store.get("no1").status == "failed")
+
     run(go())
 
 
@@ -511,14 +583,24 @@ def test_schedule_commands(tmp_path):
 
         r7 = await p._handle(FakeEvent("定时 列表"))
         check("删除后列表空", "暂无定时任务" in r7)
+
     run(go())
 
 
 def test_archive_commands(tmp_path):
     print("[归档命令]")
     p = make_plugin(tmp_path)
-    p.store.add(Task(id="arc1", desc="归档任务", creator_umo=ADMIN_UMO, mode="run",
-                     status="done", summary="ok", created_at="2026-08-05 10:00:00"))
+    p.store.add(
+        Task(
+            id="arc1",
+            desc="归档任务",
+            creator_umo=ADMIN_UMO,
+            mode="run",
+            status="done",
+            summary="ok",
+            created_at="2026-08-05 10:00:00",
+        )
+    )
 
     async def go():
         r1 = await p._handle(FakeEvent("归档"))
@@ -536,6 +618,7 @@ def test_archive_commands(tmp_path):
 
         r4 = await p._handle(FakeEvent("归档 nope"))
         check("未知归档提示", "不存在" in r4)
+
     run(go())
 
 
@@ -572,11 +655,17 @@ def test_template_commands():
             r8 = await p._handle(FakeEvent("模板 创建 nope"))
             check("未知模板创建拒绝", "不存在" in r8)
 
-            r9 = await p._handle(FakeEvent("模板 创建 每日备份 backup_dir=D:\\data",
-                                           session="default:GroupMessage:111"))
+            r9 = await p._handle(
+                FakeEvent(
+                    "模板 创建 每日备份 backup_dir=D:\\data",
+                    session="default:GroupMessage:111",
+                )
+            )
             check("非管理员拒绝创建", "没有执行此命令的权限" in r9)
 
-            r10 = await p._handle(FakeEvent("模板 创建 daily_backup backup_dir=D:\\x backup_root=E:\\bak"))
+            r10 = await p._handle(
+                FakeEvent("模板 创建 daily_backup backup_dir=D:\\x backup_root=E:\\bak")
+            )
             check("英文名+多参数创建", "已创建定时任务 #s2" in r10)
 
             r11 = await p._handle(FakeEvent("模板"))
@@ -586,6 +675,7 @@ def test_template_commands():
             check("有默认参数模板创建", "已创建定时任务 #s3" in r12)
             r13 = await p._handle(FakeEvent("定时 列表"))
             check("默认参数渲染进描述", "最近 7 天" in r13)
+
         run(go())
 
 
@@ -628,6 +718,7 @@ def test_calendar_command():
 
             r7 = await p._handle(FakeEvent("日历", session="default:GroupMessage:111"))
             check("非管理员拒绝日历", "没有执行此命令的权限" in r7)
+
         run(go())
 
 
@@ -641,28 +732,42 @@ def test_calendar_no_upcoming():
             await p._create_schedule("15 3 * * 0", "周日下午提醒", ADMIN_UMO, "self")
             r = await p._handle(FakeEvent("日历 1"))
             check("未来 1 天无排期提示", "无定时任务触发" in r)
+
         run(go())
 
 
 def test_callback_targets(tmp_path):
     print("[回调目标解析]")
     p = make_plugin(tmp_path)
-    check("@群ID 解析",
-          p._resolve_callback_targets("@123", "default:GroupMessage:1") == ["default:GroupMessage:123"])
-    check("用户 UMO 解析",
-          p._resolve_callback_targets("u@123", "onebot:GroupMessage:1") == ["onebot:FriendMessage:123"])
-    check("完整 UMO 透传",
-          p._resolve_callback_targets("onebot:GroupMessage:9", "default:x:1") == ["onebot:GroupMessage:9"])
-    check("混合列表",
-          p._resolve_callback_targets("onebot:GroupMessage:9, @7", "default:x:1")
-          == ["onebot:GroupMessage:9", "default:GroupMessage:7"])
+    check(
+        "@群ID 解析",
+        p._resolve_callback_targets("@123", "default:GroupMessage:1")
+        == ["default:GroupMessage:123"],
+    )
+    check(
+        "用户 UMO 解析",
+        p._resolve_callback_targets("u@123", "onebot:GroupMessage:1")
+        == ["onebot:FriendMessage:123"],
+    )
+    check(
+        "完整 UMO 透传",
+        p._resolve_callback_targets("onebot:GroupMessage:9", "default:x:1")
+        == ["onebot:GroupMessage:9"],
+    )
+    check(
+        "混合列表",
+        p._resolve_callback_targets("onebot:GroupMessage:9, @7", "default:x:1")
+        == ["onebot:GroupMessage:9", "default:GroupMessage:7"],
+    )
     check("空串为空", p._resolve_callback_targets("", "default:x:1") == [])
     check("None 为空", p._resolve_callback_targets(None, "default:x:1") == [])
     check("非法 @ 忽略", p._resolve_callback_targets("@abc", "default:x:1") == [])
     check("去重", len(p._resolve_callback_targets("@1,@1", "default:x:1")) == 1)
-    check("中文逗号兼容",
-          p._resolve_callback_targets("@1，@2", "default:x:1")
-          == ["default:GroupMessage:1", "default:GroupMessage:2"])
+    check(
+        "中文逗号兼容",
+        p._resolve_callback_targets("@1，@2", "default:x:1")
+        == ["default:GroupMessage:1", "default:GroupMessage:2"],
+    )
 
 
 def test_callback_push(tmp_path):
@@ -671,12 +776,20 @@ def test_callback_push(tmp_path):
 
     async def go():
         # 任务指定回调目标
-        t1 = Task(id="cb1", desc="x", creator_umo=ADMIN_UMO, callback_target="default:GroupMessage:999")
+        t1 = Task(
+            id="cb1",
+            desc="x",
+            creator_umo=ADMIN_UMO,
+            callback_target="default:GroupMessage:999",
+        )
         p.store.add(t1)
         await p._push_result_callback(t1, "任务完成摘要")
         hit = [u for u, _ in p.context.sent if u == "default:GroupMessage:999"]
         check("任务回调目标收到推送", len(hit) == 1)
-        check("推送内容正确", any("任务完成摘要" in str(c.chain[0].text) for _, c in p.context.sent))
+        check(
+            "推送内容正确",
+            any("任务完成摘要" in str(c.chain[0].text) for _, c in p.context.sent),
+        )
 
         # 无任务回调目标 + 无配置 → 不推送
         p.context.sent.clear()
@@ -690,17 +803,32 @@ def test_callback_push(tmp_path):
         t3 = Task(id="cb3", desc="x", creator_umo=ADMIN_UMO)
         p2.store.add(t3)
         await p2._push_result_callback(t3, "配置回调摘要")
-        check("配置回调目标推送", any(u == "default:GroupMessage:888" for u, _ in p2.context.sent))
-        check("配置 @ 不叠加任务回调", not any(u == "default:GroupMessage:999" for u, _ in p2.context.sent))
+        check(
+            "配置回调目标推送",
+            any(u == "default:GroupMessage:888" for u, _ in p2.context.sent),
+        )
+        check(
+            "配置 @ 不叠加任务回调",
+            not any(u == "default:GroupMessage:999" for u, _ in p2.context.sent),
+        )
 
         # 多目标推送
         p.context.sent.clear()
-        t4 = Task(id="cb4", desc="x", creator_umo=ADMIN_UMO,
-                  callback_target="default:GroupMessage:1,default:GroupMessage:2")
+        t4 = Task(
+            id="cb4",
+            desc="x",
+            creator_umo=ADMIN_UMO,
+            callback_target="default:GroupMessage:1,default:GroupMessage:2",
+        )
         p.store.add(t4)
         await p._push_result_callback(t4, "多目标")
         umos = [u for u, _ in p.context.sent]
-        check("多目标全部推送", umos.count("default:GroupMessage:1") == 1 and umos.count("default:GroupMessage:2") == 1)
+        check(
+            "多目标全部推送",
+            umos.count("default:GroupMessage:1") == 1
+            and umos.count("default:GroupMessage:2") == 1,
+        )
+
     run(go())
 
 
@@ -731,15 +859,25 @@ def test_submit_with_callback(tmp_path):
             if not p._watch:
                 break
             await asyncio.sleep(0.2)
-        check("失败回调已推送", any("default:GroupMessage:123" in u for u, _ in p.context.sent))
+        check(
+            "失败回调已推送",
+            any("default:GroupMessage:123" in u for u, _ in p.context.sent),
+        )
+
     run(go())
 
 
 def test_logs_retry_and_lifecycle(tmp_path):
     print("[日志 / 重试 / 异步生命周期]")
     import inspect
-    check("initialize 为协程函数", inspect.iscoroutinefunction(RemoteTaskPlugin.initialize))
-    check("terminate 为协程函数", inspect.iscoroutinefunction(RemoteTaskPlugin.terminate))
+
+    check(
+        "initialize 为协程函数",
+        inspect.iscoroutinefunction(RemoteTaskPlugin.initialize),
+    )
+    check(
+        "terminate 为协程函数", inspect.iscoroutinefunction(RemoteTaskPlugin.terminate)
+    )
 
     p = make_plugin(tmp_path, cfg_extra={"serve_listen": False})
     t = Task(
@@ -764,7 +902,9 @@ def test_logs_retry_and_lifecycle(tmp_path):
         r_miss = await p._handle(FakeEvent("日志 nope"))
         check("不存在任务提示", "不存在" in r_miss)
         # 重试非管理员被拒
-        r_deny = await p._handle(FakeEvent("重试 log1", session="default:GroupMessage:999"))
+        r_deny = await p._handle(
+            FakeEvent("重试 log1", session="default:GroupMessage:999")
+        )
         check("非管理员重试拒绝", "权限" in r_deny or "白名单" in r_deny)
         # 管理员重试已结束任务
         os.makedirs(p._work_dir(), exist_ok=True)
@@ -774,6 +914,7 @@ def test_logs_retry_and_lifecycle(tmp_path):
             if not p._watch:
                 break
             await asyncio.sleep(0.1)
+
     run(go())
 
 

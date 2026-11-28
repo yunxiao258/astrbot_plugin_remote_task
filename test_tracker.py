@@ -4,16 +4,14 @@
 不依赖 AstrBot 运行实例与 opencode。
 """
 
-import json
 import os
 import sys
 import tempfile
-import time
 
 _PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(_PLUGIN_DIR))
 
-from astrbot_plugin_remote_task.tracker import (
+from astrbot_plugin_remote_task.tracker import (  # noqa: E402
     ProgressHub,
     Task,
     TaskStore,
@@ -64,7 +62,7 @@ def test_store_basic(tmp_path):
     store.load()
     check("空仓库加载", len(store.list_recent()) == 0)
 
-    t = store.add(Task(id="t1", desc="任务一", creator_umo="u1", mode="run"))
+    t = store.add(Task(id="t1", desc="任务一", creator_umo="u1", mode="run"))  # noqa: F841
     check("add 后可在仓库中", store.get("t1") is not None)
     check("next_id 递增", len(store.next_id()) >= 10)
     check("os.path.exists 落盘", os.path.exists(path))
@@ -109,7 +107,7 @@ def test_store_update_and_items(tmp_path):
     print("[更新与进度节点]")
     path = os.path.join(tmp_path, "tasks.json")
     store = TaskStore(path, max_tasks=50, max_items_per_task=3)
-    t = store.add(Task(id="u1", desc="x", creator_umo="u"))
+    t = store.add(Task(id="u1", desc="x", creator_umo="u"))  # noqa: F841
     store.update("u1", status="running", pid=99)
     check("update 状态", store.get("u1").status == "running")
     check("update pid", store.get("u1").pid == 99)
@@ -138,8 +136,16 @@ def test_store_damaged_file(tmp_path):
 
 def test_format():
     print("[格式化]")
-    t = Task(id="f1", desc="hello", creator_umo="g:1", mode="serve", status="done",
-             summary="结果", created_at="2026-08-05 10:00:00", finished_at="2026-08-05 10:01:00")
+    t = Task(
+        id="f1",
+        desc="hello",
+        creator_umo="g:1",
+        mode="serve",
+        status="done",
+        summary="结果",
+        created_at="2026-08-05 10:00:00",
+        finished_at="2026-08-05 10:01:00",
+    )
     txt = format_task(t)
     check("状态含已完成", "已完成" in txt)
     check("含模式", "serve API" in txt)
@@ -160,13 +166,15 @@ def test_progress_hub():
     seen = []
 
     async def scenario():
-        hub = ProgressHub(lambda tid, kind, text: seen.append((tid, kind, text)),
-                          min_interval_ms=0)
+        hub = ProgressHub(
+            lambda tid, kind, text: seen.append((tid, kind, text)), min_interval_ms=0
+        )
         await hub.emit("t", "tool", "bash git push")
         await hub.emit("t", "tool", "bash git push")
         await hub.emit("t", "tool", "bash git pull")
 
     import asyncio
+
     asyncio.run(scenario())
     check("相同事件连续去重", len(seen) == 2)
     check("不同事件放行", seen[-1][2] == "bash git pull")
@@ -180,8 +188,10 @@ def test_progress_hub():
 
     async def scenario3():
         seen2 = []
+
         async def acb(tid, kind, text):
             seen2.append(text)
+
         hub3 = ProgressHub(acb, min_interval_ms=0)
         await hub3.emit("t", "tool", "async-ok")
         check("异步回调被 await", seen2 == ["async-ok"])

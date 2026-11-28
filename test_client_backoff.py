@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """remote_task listen_loop 退避与日志降级测试（v1.2.2）。"""
 
 import asyncio

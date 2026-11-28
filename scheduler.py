@@ -9,7 +9,7 @@ import json
 import os
 import re
 import time
-from typing import Callable
+from collections.abc import Callable
 
 from astrbot.api import logger
 
@@ -17,7 +17,13 @@ from astrbot.api import logger
 _CRON_FIELD = re.compile(r"^(\*|(\d+(-\d+)?)(,(\d+(-\d+)?))*)$")
 _CRON_PART = ("分", "时", "日", "月", "周")
 # 各字段合法取值范围（cron 惯例：周 0-7，0 与 7 都表示周日）
-_CRON_RANGE = (("minute", 0, 59), ("hour", 0, 23), ("day", 1, 31), ("month", 1, 12), ("week", 0, 7))
+_CRON_RANGE = (
+    ("minute", 0, 59),
+    ("hour", 0, 23),
+    ("day", 1, 31),
+    ("month", 1, 12),
+    ("week", 0, 7),
+)
 
 
 class ScheduleEntry:
@@ -72,7 +78,9 @@ def _in_range(values: list[str], low: int, high: int) -> bool:
             a, b = v.split("-", 1)
             if not a.isdigit() or not b.isdigit():
                 return False
-            if not (low <= int(a) <= high and low <= int(b) <= high and int(a) <= int(b)):
+            if not (
+                low <= int(a) <= high and low <= int(b) <= high and int(a) <= int(b)
+            ):
                 return False
         elif not v.isdigit() or not (low <= int(v) <= high):
             return False
@@ -212,9 +220,7 @@ class ScheduleManager:
             import asyncio
 
             try:
-                res = self.submit(
-                    entry.desc, entry.creator_umo, entry.creator_self_id
-                )
+                res = self.submit(entry.desc, entry.creator_umo, entry.creator_self_id)
                 if asyncio.iscoroutine(res):
                     # 调度器可能在非插件事件循环触发，用 create_task 投递
                     try:

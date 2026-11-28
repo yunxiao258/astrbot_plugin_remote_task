@@ -16,7 +16,7 @@ from unittest.mock import patch
 _PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(_PLUGIN_DIR))
 
-from astrbot_plugin_remote_task.client import (
+from astrbot_plugin_remote_task.client import (  # noqa: E402
     ServeClient,
     ServeManager,
     parse_sse_payload,
@@ -61,9 +61,17 @@ class FakeHandler(BaseHTTPRequestHandler):
         if self.path == "/global/health":
             self._send_json(200, {"status": "ok"})
         elif self.path.endswith("/message"):
-            self._send_json(200, {"items": [
-                {"role": "assistant", "parts": [{"type": "text", "text": "任务结果内容"}]},
-            ]})
+            self._send_json(
+                200,
+                {
+                    "items": [
+                        {
+                            "role": "assistant",
+                            "parts": [{"type": "text", "text": "任务结果内容"}],
+                        },
+                    ]
+                },
+            )
         else:
             self._send_json(404, {"error": "not found"})
 
@@ -95,65 +103,176 @@ def start_server():
 
 def test_parse_sse_payload():
     print("[SSE 事件解析]")
-    ev = parse_sse_payload("message.updated",
-                           json.dumps({"type": "message.updated", "sessionID": "s1",
-                                       "message": {"text": "你好"}}))
-    check("message→(text,sid,内容)", ev is not None and ev[0] == "text" and ev[1] == "s1" and ev[2] == "你好")
-    check("message→meta 空 dict", ev is not None and isinstance(ev[3], dict) and not ev[3])
-    ev = parse_sse_payload("tool",
-                           json.dumps({"type": "tool", "sessionID": "s2",
-                                       "toolName": "edit", "toolInput": {"file_path": "a.py"}}))
+    ev = parse_sse_payload(
+        "message.updated",
+        json.dumps(
+            {"type": "message.updated", "sessionID": "s1", "message": {"text": "你好"}}
+        ),
+    )
+    check(
+        "message→(text,sid,内容)",
+        ev is not None and ev[0] == "text" and ev[1] == "s1" and ev[2] == "你好",
+    )
+    check(
+        "message→meta 空 dict", ev is not None and isinstance(ev[3], dict) and not ev[3]
+    )
+    ev = parse_sse_payload(
+        "tool",
+        json.dumps(
+            {
+                "type": "tool",
+                "sessionID": "s2",
+                "toolName": "edit",
+                "toolInput": {"file_path": "a.py"},
+            }
+        ),
+    )
     check("tool 事件", ev is not None and ev[0] == "tool" and "a.py" in ev[2])
-    ev = parse_sse_payload("permission.request",
-                           json.dumps({"type": "permission.request", "sessionID": "s3",
-                                       "permission": {"pattern": "bash *"}}))
-    check("permission 事件（旧格式）", ev is not None and ev[0] == "permission" and "bash" in ev[2])
+    ev = parse_sse_payload(
+        "permission.request",
+        json.dumps(
+            {
+                "type": "permission.request",
+                "sessionID": "s3",
+                "permission": {"pattern": "bash *"},
+            }
+        ),
+    )
+    check(
+        "permission 事件（旧格式）",
+        ev is not None and ev[0] == "permission" and "bash" in ev[2],
+    )
     # opencode 1.18 真实格式：permission.asked + properties
-    ev = parse_sse_payload("",
-                           json.dumps({"type": "permission.asked", "sessionID": "s5",
-                                       "properties": {"id": "per_123", "permission": "external_directory",
-                                                      "patterns": ["C:\\\\Windows\\\\*"],
-                                                      "always": ["C:\\\\Windows\\\\*"],
-                                                      "metadata": {"filepath": "C:\\\\Windows\\\\win.ini"}}}))
+    ev = parse_sse_payload(
+        "",
+        json.dumps(
+            {
+                "type": "permission.asked",
+                "sessionID": "s5",
+                "properties": {
+                    "id": "per_123",
+                    "permission": "external_directory",
+                    "patterns": ["C:\\\\Windows\\\\*"],
+                    "always": ["C:\\\\Windows\\\\*"],
+                    "metadata": {"filepath": "C:\\\\Windows\\\\win.ini"},
+                },
+            }
+        ),
+    )
     check("permission.asked→permission", ev is not None and ev[0] == "permission")
-    check("permission.asked 提取 ID", ev is not None and ev[3].get("permission_id") == "per_123")
+    check(
+        "permission.asked 提取 ID",
+        ev is not None and ev[3].get("permission_id") == "per_123",
+    )
     check("permission.asked 提取路径", ev is not None and "win.ini" in ev[2])
-    check("permission.asked 提取 always", ev is not None and ev[3].get("always") == ["C:\\\\Windows\\\\*"])
+    check(
+        "permission.asked 提取 always",
+        ev is not None and ev[3].get("always") == ["C:\\\\Windows\\\\*"],
+    )
     # message.part.updated 的 tool part（真实格式）
-    ev = parse_sse_payload("",
-                           json.dumps({"type": "message.part.updated", "sessionID": "s6",
-                                       "properties": {"part": {"type": "tool", "tool": "bash",
-                                                               "state": {"input": {"command": "git push"}}}}}))
-    check("part.updated tool→tool", ev is not None and ev[0] == "tool" and "git push" in ev[2])
+    ev = parse_sse_payload(
+        "",
+        json.dumps(
+            {
+                "type": "message.part.updated",
+                "sessionID": "s6",
+                "properties": {
+                    "part": {
+                        "type": "tool",
+                        "tool": "bash",
+                        "state": {"input": {"command": "git push"}},
+                    }
+                },
+            }
+        ),
+    )
+    check(
+        "part.updated tool→tool",
+        ev is not None and ev[0] == "tool" and "git push" in ev[2],
+    )
     # message.part.updated 的 text part
-    ev = parse_sse_payload("",
-                           json.dumps({"type": "message.part.updated", "sessionID": "s7",
-                                       "properties": {"part": {"type": "text", "text": "部分输出"}}}))
-    check("part.updated text→text", ev is not None and ev[0] == "text" and ev[2] == "部分输出")
+    ev = parse_sse_payload(
+        "",
+        json.dumps(
+            {
+                "type": "message.part.updated",
+                "sessionID": "s7",
+                "properties": {"part": {"type": "text", "text": "部分输出"}},
+            }
+        ),
+    )
+    check(
+        "part.updated text→text",
+        ev is not None and ev[0] == "text" and ev[2] == "部分输出",
+    )
     # sync 包装解包
-    ev = parse_sse_payload("",
-                           json.dumps({"type": "sync",
-                                       "syncEvent": {"type": "message.part.updated.1", "seq": 1,
-                                                     "data": {"type": "message.part.updated", "sessionID": "s8",
-                                                              "properties": {"part": {"type": "tool", "tool": "edit",
-                                                                                      "state": {"input": {"file_path": "b.js"}}}}}}}))
-    check("sync 包装内 tool 事件", ev is not None and ev[0] == "tool" and "b.js" in ev[2])
+    ev = parse_sse_payload(
+        "",
+        json.dumps(
+            {
+                "type": "sync",
+                "syncEvent": {
+                    "type": "message.part.updated.1",
+                    "seq": 1,
+                    "data": {
+                        "type": "message.part.updated",
+                        "sessionID": "s8",
+                        "properties": {
+                            "part": {
+                                "type": "tool",
+                                "tool": "edit",
+                                "state": {"input": {"file_path": "b.js"}},
+                            }
+                        },
+                    },
+                },
+            }
+        ),
+    )
+    check(
+        "sync 包装内 tool 事件", ev is not None and ev[0] == "tool" and "b.js" in ev[2]
+    )
     # message.updated（sessionID 在 properties 内层的真实格式）
-    ev = parse_sse_payload("",
-                           json.dumps({"type": "message.part.updated",
-                                       "properties": {"sessionID": "s9",
-                                                      "part": {"type": "text", "text": "内层会话"}}}))
-    check("properties.sessionID 提取", ev is not None and ev[1] == "s9" and ev[2] == "内层会话")
+    ev = parse_sse_payload(
+        "",
+        json.dumps(
+            {
+                "type": "message.part.updated",
+                "properties": {
+                    "sessionID": "s9",
+                    "part": {"type": "text", "text": "内层会话"},
+                },
+            }
+        ),
+    )
+    check(
+        "properties.sessionID 提取",
+        ev is not None and ev[1] == "s9" and ev[2] == "内层会话",
+    )
     # message.part.delta（真实流式事件）
-    ev = parse_sse_payload("",
-                           json.dumps({"type": "message.part.delta",
-                                       "properties": {"sessionID": "s10", "messageID": "m1",
-                                                      "partID": "p1", "field": "text", "delta": ""}}))
+    ev = parse_sse_payload(
+        "",
+        json.dumps(
+            {
+                "type": "message.part.delta",
+                "properties": {
+                    "sessionID": "s10",
+                    "messageID": "m1",
+                    "partID": "p1",
+                    "field": "text",
+                    "delta": "",
+                },
+            }
+        ),
+    )
     check("part.delta 忽略（无文本）", ev is None)
-    ev = parse_sse_payload("session.updated",
-                           json.dumps({"type": "finished", "sessionID": "s4"}))
+    ev = parse_sse_payload(
+        "session.updated", json.dumps({"type": "finished", "sessionID": "s4"})
+    )
     check("finished→done", ev is not None and ev[0] == "done")
-    check("无 sessionID 忽略", parse_sse_payload("x", json.dumps({"type": "y"})) is None)
+    check(
+        "无 sessionID 忽略", parse_sse_payload("x", json.dumps({"type": "y"})) is None
+    )
     check("非法 JSON 忽略", parse_sse_payload("x", "not json") is None)
 
 
@@ -176,12 +295,16 @@ def test_serve_api():
         FakeHandler.permission_bodies.clear()
         ok = c.respond_permission(sid, "per_1", "always")
         check("审批接口成功", ok is True)
-        check("审批路径含 permission ID", len(FakeHandler.permission_responses) == 1
-              and "per_1" in FakeHandler.permission_responses[0])
+        check(
+            "审批路径含 permission ID",
+            len(FakeHandler.permission_responses) == 1
+            and "per_1" in FakeHandler.permission_responses[0],
+        )
         body = json.loads(FakeHandler.permission_bodies[-1])
         check("审批 body response", body.get("response") == "always")
 
         import socket
+
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.bind(("127.0.0.1", 0))
         unused_port = sock.getsockname()[1]
@@ -190,7 +313,10 @@ def test_serve_api():
         check("不可达 probe False", c2.probe() is False)
         check("不可达 create_session None", c2.create_session() is None)
         check("不可达 send_prompt False", c2.send_prompt("x", "y") is False)
-        check("不可达 respond_permission False", c2.respond_permission("x", "p", "once") is False)
+        check(
+            "不可达 respond_permission False",
+            c2.respond_permission("x", "p", "once") is False,
+        )
         check("不可达 get_message_text 空", c2.get_message_text("x") == "")
     finally:
         srv.shutdown()
@@ -198,6 +324,7 @@ def test_serve_api():
 
 def test_serve_api_fallback_on_400(tmp_path):
     print("[400 时回退空 body]")
+
     class H(FakeHandler):
         def do_POST(self):
             ln = int(self.headers.get("Content-Length", 0) or 0)
@@ -209,6 +336,7 @@ def test_serve_api_fallback_on_400(tmp_path):
                     self._send_json(200, {"id": "fallback-id"})
             else:
                 self._send_json(404, {})
+
     srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
@@ -221,7 +349,7 @@ def test_serve_api_fallback_on_400(tmp_path):
 def test_serve_manager(tmp_path):
     print("[serve 进程托管]")
     data_file = os.path.join(tmp_path, "serve.json")
-    fake = ["sleep", "300"]
+    fake = ["sleep", "300"]  # noqa: F841
     long_sleep = [sys.executable, "-c", "import time; time.sleep(300)"]
     mgr = ServeManager(data_file, opencode_exe=sys.executable)
     pid, msg = mgr.spawn(4099, "127.0.0.1", cmd_override=long_sleep)
@@ -263,8 +391,10 @@ def test_listen_loop_backoff():
 
     async def run():
         c = ServeClient("http://127.0.0.1:1")
-        with patch("asyncio.to_thread", side_effect=fail_once), \
-             patch("asyncio.sleep", side_effect=record_sleep):
+        with (
+            patch("asyncio.to_thread", side_effect=fail_once),
+            patch("asyncio.sleep", side_effect=record_sleep),
+        ):
             try:
                 await c.listen_loop(lambda *a: None)
             except asyncio.CancelledError:
@@ -288,8 +418,10 @@ def test_listen_loop_backoff():
 
     async def run2():
         c = ServeClient("http://127.0.0.1:1")
-        with patch("asyncio.to_thread", side_effect=ok), \
-             patch("asyncio.sleep", side_effect=record_sleep2):
+        with (
+            patch("asyncio.to_thread", side_effect=ok),
+            patch("asyncio.sleep", side_effect=record_sleep2),
+        ):
             try:
                 await c.listen_loop(lambda *a: None)
             except asyncio.CancelledError:

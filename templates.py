@@ -10,13 +10,15 @@
 class TaskTemplate:
     """一个任务模板"""
 
-    def __init__(self, name, title, description, cron, command, params=None, defaults=None):
-        self.name = name              # 英文名（命令中使用）
-        self.title = title            # 中文标题
+    def __init__(
+        self, name, title, description, cron, command, params=None, defaults=None
+    ):
+        self.name = name  # 英文名（命令中使用）
+        self.title = title  # 中文标题
         self.description = description
-        self.cron = cron              # 默认 cron 表达式（5 段）
-        self.command = command        # 默认任务命令（{param} 占位符）
-        self.params = dict(params or {})      # 参数名 -> 说明
+        self.cron = cron  # 默认 cron 表达式（5 段）
+        self.command = command  # 默认任务命令（{param} 占位符）
+        self.params = dict(params or {})  # 参数名 -> 说明
         self.defaults = dict(defaults or {})  # 参数名 -> 默认值
 
     def render(self, values: dict) -> tuple[str, str, str]:
@@ -65,7 +67,10 @@ TEMPLATES: list[TaskTemplate] = [
         description="每天凌晨 2 点备份指定目录，并清理 7 天前的旧备份",
         cron="0 2 * * *",
         command="备份目录 {backup_dir} 到 {backup_root}，完成后清理 7 天前的旧备份",
-        params={"backup_dir": "待备份目录（必填）", "backup_root": "备份存放目录（默认 ./backup）"},
+        params={
+            "backup_dir": "待备份目录（必填）",
+            "backup_root": "备份存放目录（默认 ./backup）",
+        },
         defaults={"backup_root": "./backup"},
     ),
     TaskTemplate(
