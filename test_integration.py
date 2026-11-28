@@ -1,4 +1,4 @@
-﻿"""astrbot_plugin_remote_task 集成测试：命令分发、admin 白名单、任务下发链路。
+"""astrbot_plugin_remote_task 集成测试：命令分发、admin 白名单、任务下发链路。
 
 运行：python test_integration.py
 需要 venv 中的 astrbot 包（@register 依赖），不启动 opencode serve。

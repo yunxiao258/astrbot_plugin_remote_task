@@ -23,7 +23,7 @@ from astrbot.api import AstrBotConfig, logger
 from astrbot.api.all import MessageChain
 from astrbot.api.event import filter, AstrMessageEvent
 from astrbot.api.message_components import Plain
-from astrbot.api.star import Context, Star, register
+from astrbot.api.star import Context, Star, StarTools, register
 
 from .client import ServeClient, ServeManager
 try:
@@ -49,7 +49,7 @@ from .tracker import (
     "astrbot_plugin_remote_task",
     "云晓",
     "opencode 远程任务助手：群里下发任务给 opencode 执行",
-    "1.4.1",
+    "1.5.0",
     repo="https://github.com/yunxiao258/astrbot_plugin_remote_task",
 )
 class RemoteTaskPlugin(Star):
@@ -58,7 +58,26 @@ class RemoteTaskPlugin(Star):
         super().__init__(context)
         self.cfg = config
         self.plugin_dir = os.path.dirname(os.path.abspath(__file__))
-        data_dir = os.path.join(self.plugin_dir, "data")
+        try:
+            data_dir = os.path.abspath(str(StarTools.get_data_dir("astrbot_plugin_remote_task")))
+        except Exception:
+            data_dir = os.path.join(
+                os.path.dirname(os.path.dirname(self.plugin_dir)),
+                "plugin_data",
+                "astrbot_plugin_remote_task",
+            )
+        os.makedirs(data_dir, exist_ok=True)
+        self.data_dir = data_dir
+        _legacy_dir = os.path.join(self.plugin_dir, "data")
+        if os.path.isdir(_legacy_dir) and os.path.abspath(_legacy_dir) != data_dir:
+            import shutil
+            try:
+                for _fn in os.listdir(_legacy_dir):
+                    _sp, _dp = os.path.join(_legacy_dir, _fn), os.path.join(data_dir, _fn)
+                    if os.path.isfile(_sp) and not os.path.exists(_dp):
+                        shutil.copy2(_sp, _dp)
+            except Exception:
+                pass
         self.store = TaskStore(
             os.path.join(data_dir, "tasks.json"),
             max_tasks=max(int(config.get("max_tasks", 50)), 1),

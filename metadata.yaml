@@ -1,5 +1,6 @@
 name: astrbot_plugin_remote_task
 display_name: 远程任务
+short_desc: 群聊远程下发任务至 opencode 执行，支持实时进度与定时调度
 desc: opencode 远程任务助手：群里下发任务给 opencode 执行，自动选择 serve API 或本地 run，实时推送进度，支持取消与历史查询
 help: |
   在群聊发送以下命令：
@@ -13,6 +14,7 @@ help: |
   - /任务 serve 状态|启动|停止：管理 opencode serve 后台进程
   管理命令（下发/取消/重试/serve 管理）仅限配置的 admin_umos 白名单。
   run_work_dir 为必填配置，未配置时拒绝下发任务。
-version: 1.4.1
+version: 1.5.0
 author: 云晓
 repo: https://github.com/yunxiao258/astrbot_plugin_remote_task
+astrbot_version: ">=4.0.0"
