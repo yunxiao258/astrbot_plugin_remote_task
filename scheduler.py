@@ -134,9 +134,22 @@ class ScheduleStore:
         try:
             with open(self.data_file, "r", encoding="utf-8") as fh:
                 raw = json.load(fh)
-            lst = raw if isinstance(raw, list) else raw.get("schedule", [])
-            self._entries = [ScheduleEntry.from_dict(d) for d in lst]
-        except (OSError, json.JSONDecodeError) as e:
+            if isinstance(raw, list):
+                lst = raw
+            elif isinstance(raw, dict) and isinstance(raw.get("schedule"), list):
+                lst = raw["schedule"]
+            else:
+                lst = []
+            self._entries = [
+                ScheduleEntry.from_dict(d) for d in lst if isinstance(d, dict)
+            ]
+        except (
+            OSError,
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+            TypeError,
+            ValueError,
+        ) as e:
             logger.warning(f"读取定时任务失败: {e}")
 
     def save(self):

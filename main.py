@@ -45,7 +45,7 @@ from .tracker import (
     status_label,
 )
 
-PLUGIN_VERSION = "1.5.3"
+PLUGIN_VERSION = "1.5.4"
 
 
 def _cfg_int(cfg, key: str, default: int, min_val: int | None = None) -> int:

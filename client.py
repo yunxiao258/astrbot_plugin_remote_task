@@ -465,7 +465,7 @@ class ServeManager:
         try:
             with open(self.data_file, "r", encoding="utf-8") as fh:
                 self._info = json.load(fh)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
             self._info = {}
         if not isinstance(self._info, dict):
             self._info = {}
