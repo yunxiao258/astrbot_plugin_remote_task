@@ -45,11 +45,27 @@ from .tracker import (
 )
 
 
+PLUGIN_VERSION = "1.5.1"
+
+
+def _cfg_int(cfg, key: str, default: int, min_val: int | None = None) -> int:
+    """防御性读取整数配置：脏值/空值/布尔值回退默认。"""
+    raw = cfg.get(key, default) if cfg is not None else default
+    if raw is None or isinstance(raw, bool):
+        val = default
+    else:
+        try:
+            val = int(raw)
+        except (TypeError, ValueError):
+            val = default
+    return max(min_val, val) if min_val is not None else val
+
+
 @register(
     "astrbot_plugin_remote_task",
     "云晓",
     "opencode 远程任务助手：群里下发任务给 opencode 执行",
-    "1.5.0",
+    PLUGIN_VERSION,
     repo="https://github.com/yunxiao258/astrbot_plugin_remote_task",
 )
 class RemoteTaskPlugin(Star):
@@ -80,9 +96,9 @@ class RemoteTaskPlugin(Star):
                 pass
         self.store = TaskStore(
             os.path.join(data_dir, "tasks.json"),
-            max_tasks=max(int(config.get("max_tasks", 50)), 1),
+            max_tasks=_cfg_int(config, "max_tasks", 50, min_val=1),
             archive_file=os.path.join(data_dir, "archive.json"),
-            archive_max=max(int(config.get("archive_max", 200)), 1),
+            archive_max=_cfg_int(config, "archive_max", 200, min_val=1),
         )
         self.store.load()
         self._loop = None
@@ -923,7 +939,7 @@ class RemoteTaskPlugin(Star):
         if sub in ("状态", "status"):
             return self.serve_manager.status() + "\n" + self._probe_line()
         if sub in ("启动", "start"):
-            port = int(self.cfg.get("serve_port", 4096))
+            port = _cfg_int(self.cfg, "serve_port", 4096, min_val=1)
             host = self.cfg.get("serve_host", "127.0.0.1") or "127.0.0.1"
             pid, msg = self.serve_manager.spawn(port, host)
             # 进程启动需数秒，轮询探测避免误报"连接失败"
@@ -1114,7 +1130,7 @@ class RemoteTaskPlugin(Star):
             task_id=task.id,
             desc=task.desc,
             work_dir=self._work_dir(),
-            timeout_no_output=int(self.cfg.get("run_no_output_timeout_seconds", 120)),
+            timeout_no_output=_cfg_int(self.cfg, "run_no_output_timeout_seconds", 120, min_val=10),
             auto_approve=bool(self.cfg.get("run_auto_approve", False)),
             on_event=self._on_run_event,
             opencode_exe=self.cfg.get("opencode_exe", "") or None,
@@ -1210,8 +1226,8 @@ class RemoteTaskPlugin(Star):
         await self._broadcast(
             f"任务 #{task.id} 开始执行（serve API，会话 {sid[:8]}）", task.creator_umo, task.creator_self_id
         )
-        timeout = max(30, int(self.cfg.get("run_no_output_timeout_seconds", 120)) * 6)
-        idle_limit = max(30, int(self.cfg.get("serve_idle_complete_seconds", 60)))
+        timeout = max(30, _cfg_int(self.cfg, "run_no_output_timeout_seconds", 120, min_val=10) * 6)
+        idle_limit = _cfg_int(self.cfg, "serve_idle_complete_seconds", 60, min_val=30)
         deadline = time.monotonic() + timeout
         completed = False
         last_poll = 0.0
@@ -1241,7 +1257,7 @@ class RemoteTaskPlugin(Star):
         if self._get_status(task.id) == "aborted":
             return
         text = await asyncio.to_thread(
-            self.serve_client.get_message_text, sid, int(self.cfg.get("result_max_chars", 500))
+            self.serve_client.get_message_text, sid, _cfg_int(self.cfg, "result_max_chars", 500, min_val=50)
         )
         if completed:
             status = "done"
@@ -1425,7 +1441,7 @@ class RemoteTaskPlugin(Star):
         running = sum(1 for t in tasks if t.status == "running")
         failed = sum(1 for t in tasks if t.status == "failed")
         return {
-            "version": "1.4.1",
+            "version": PLUGIN_VERSION,
             "status": "online",
             "metrics": {"任务记录": len(tasks), "运行中": running, "失败数": failed, "serve在线": "是" if self._serve_listening else "否"},
             "actions": ["list_tasks", "get_mode"],
@@ -1434,7 +1450,7 @@ class RemoteTaskPlugin(Star):
     async def hub_action(self, action: str, params: dict | None = None) -> dict:
         p = params or {}
         if action == "list_tasks":
-            lim = max(1, min(50, int(p.get("limit", 10))))
+            lim = min(50, _cfg_int(p, "limit", 10, min_val=1))
             tasks = self.store.list_recent(lim)
             return {"ok": True, "data": [{"id": t.id, "status": t.status, "desc": t.desc[:100], "created_at": t.created_at} for t in tasks]}
         if action == "get_mode":
