@@ -2,7 +2,7 @@
 
 AstrBot 插件：远程任务助手，在群里下发任务给 opencode 执行，自动选择 serve API 或本地 run，实时推送进度，支持取消、历史查询、定时任务与任务模板库。
 
-版本：v1.3.0 | 许可证：MIT
+版本：v1.5.2 | 许可证：MIT
 
 ## 功能
 
@@ -13,13 +13,13 @@ AstrBot 插件：远程任务助手，在群里下发任务给 opencode 执行�
 - 多平台去重（双平台 / 多连接收到同一 `message_id` 只处理一次）；机器人自身回传消息不处理（防递归）
 - 结果自动摘要并截断推送（`result_max_chars`），疑似含错误时附带 ⚠️ 高亮
 - serve 模式权限实时审批：任务卡在权限请求时用 `/任务 同意 <id>` / `/任务 拒绝 <id>` 现场放行或拒绝（支持 always 记住）
-- 任务持久化到 `data/tasks.json`，重启后保留历史并自动把未完成任务标记为失败；超限任务自动归档（`data/archive.json`）
+- 任务通过 `StarTools.get_data_dir()` 持久化到 `data/plugin_data/astrbot_plugin_remote_task/tasks.json`，重启后保留历史并自动把未完成任务标记为失败；超限任务自动归档（`archive.json`）
 - 失败自动重试：`retry_max` 次、间隔 `retry_interval_seconds` 秒（已取消/已完成不重试）
-- **定时任务**：`/任务 定时 <cron> <描述>` 按标准 5 段 cron 表达式创建定时任务，注册到 AstrBot 调度器，定义持久化到 `data/schedule.json`
+- **定时任务**：`/任务 定时 <cron> <描述>` 按标准 5 段 cron 表达式创建定时任务，注册到 AstrBot 调度器，定义持久化到 `data/plugin_data/astrbot_plugin_remote_task/schedule.json`
 - **任务日历**：`/任务 日历 [N]` 查看未来 N 天（默认 7，上限 30）各定时任务的触发排期
 - **任务模板库**：内置 6 个常用定时任务模板，`/任务 模板 创建 <名称> [k=v]` 一键创建定时任务
 - **结果回调推送**：任务完成 / 失败 / 异常时把结果摘要推送到指定群或用户（`--callback` 参数或 `callback_target` 配置）
-- `/任务 serve` 命令可直接托管 opencode serve 后台进程（PID 记录在 `data/serve.json`，日志 `data/serve.log`）
+- `/任务 serve` 命令可直接托管 opencode serve 后台进程（PID 记录在 `data/plugin_data/astrbot_plugin_remote_task/serve.json`，日志 `serve.log`）
 
 ## 使用方法
 
@@ -122,7 +122,7 @@ AstrBot 插件：远程任务助手，在群里下发任务给 opencode 执行�
 
 ## 数据存储
 
-插件数据保存在 `data/` 目录下：
+插件数据通过 `StarTools.get_data_dir()` 保存在 `data/plugin_data/astrbot_plugin_remote_task/` 目录下：
 
 | 文件 | 内容 |
 | --- | --- |

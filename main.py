@@ -45,7 +45,7 @@ from .tracker import (
 )
 
 
-PLUGIN_VERSION = "1.5.1"
+PLUGIN_VERSION = "1.5.2"
 
 
 def _cfg_int(cfg, key: str, default: int, min_val: int | None = None) -> int:
@@ -84,6 +84,7 @@ class RemoteTaskPlugin(Star):
             )
         os.makedirs(data_dir, exist_ok=True)
         self.data_dir = data_dir
+        # 仅只读迁移历史旧版数据至 StarTools.get_data_dir()（data/plugin_data/<plugin_name>），所有写入均严格位于标准数据目录
         _legacy_dir = os.path.join(self.plugin_dir, "data")
         if os.path.isdir(_legacy_dir) and os.path.abspath(_legacy_dir) != data_dir:
             import shutil
@@ -290,7 +291,7 @@ class RemoteTaskPlugin(Star):
             return
         if self._is_repeat_message(event):
             return
-        await self._safe_send(event, self._mode_report())
+        await self._safe_send(event, await asyncio.to_thread(self._mode_report))
 
     @filter.command("任务详情")
     async def task_detail_cmd(self, event: AstrMessageEvent):
@@ -427,7 +428,7 @@ class RemoteTaskPlugin(Star):
             t = self.store.get(tokens[1])
             return format_task(t) if t else f"任务不存在: {tokens[1]}"
         if cmd == "模式":
-            return self._mode_report()
+            return await asyncio.to_thread(self._mode_report)
         if cmd == "serve":
             if not is_admin:
                 return self._deny()
@@ -937,16 +938,18 @@ class RemoteTaskPlugin(Star):
     async def _handle_serve(self, tokens: list[str]) -> str:
         sub = tokens[0] if tokens else "状态"
         if sub in ("状态", "status"):
-            return self.serve_manager.status() + "\n" + self._probe_line()
+            st = await asyncio.to_thread(self.serve_manager.status)
+            probe = await asyncio.to_thread(self._probe_line)
+            return st + "\n" + probe
         if sub in ("启动", "start"):
             port = _cfg_int(self.cfg, "serve_port", 4096, min_val=1)
             host = self.cfg.get("serve_host", "127.0.0.1") or "127.0.0.1"
-            pid, msg = self.serve_manager.spawn(port, host)
+            pid, msg = await asyncio.to_thread(self.serve_manager.spawn, port, host)
             # 进程启动需数秒，轮询探测避免误报"连接失败"
             line = await asyncio.to_thread(self._probe_with_retry)
             return f"serve {msg}（PID {pid or '无'}）\n" + line
         if sub in ("停止", "stop"):
-            return self.serve_manager.stop()
+            return await asyncio.to_thread(self.serve_manager.stop)
         return "用法: /任务 serve 状态|启动|停止"
 
     def _probe_with_retry(self, tries: int = 8, delay: float = 1.0) -> str:
@@ -1015,7 +1018,7 @@ class RemoteTaskPlugin(Star):
         creator_user_id: str = "",
         callback_raw: str = "",
     ) -> str:
-        mode, reason = self._decide_mode()
+        mode, reason = await asyncio.to_thread(self._decide_mode)
         if mode == "不可执行":
             return f"无法下发任务: {reason}"
         task = self.store.add(
